@@ -651,7 +651,7 @@ dependencies = [
 
 [[package]]
 name = "drive-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -1432,9 +1432,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -1449,14 +1449,15 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-auth"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "chacha20poly1305",
  "clap",
  "getrandom 0.4.3",
  "pk-cli-core",
  "pk-cli-secrets",
+ "pk-keyread",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -1464,9 +1465,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pk-cli-buildinfo"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
+
+[[package]]
 name = "pk-cli-config"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "pk-cli-core",
  "serde",
@@ -1475,11 +1481,12 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-core"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "clap",
  "libc",
+ "pk-cli-buildinfo",
  "reqwest",
  "serde",
  "serde_json",
@@ -1487,8 +1494,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-drive"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "clap",
  "md-5",
@@ -1505,8 +1512,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-http"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "clap",
  "pk-cli-core",
@@ -1516,13 +1523,15 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-secrets"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "clap",
+ "core-foundation 0.10.1",
  "keyring",
  "pk-cli-core",
  "rpassword",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "zeroize",
@@ -1530,16 +1539,28 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-selfupdate"
-version = "0.38.1"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.38.1#59d2ac711ccc547e5d4837547a7c94ec0462fbc8"
+version = "0.43.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
 dependencies = [
  "clap",
  "flate2",
  "pk-cli-core",
+ "pk-keyread",
  "reqwest",
  "self-replace",
  "serde_json",
  "tar",
+]
+
+[[package]]
+name = "pk-keyread"
+version = "1.0.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.43.0#f975b96b6c1ffa3621bbd7f10ec5ab76e17b1905"
+dependencies = [
+ "core-foundation 0.10.1",
+ "libc",
+ "security-framework 3.7.0",
+ "zeroize",
 ]
 
 [[package]]

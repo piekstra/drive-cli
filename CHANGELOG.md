@@ -3,11 +3,24 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.3.0
 
+- `cat --export FORMAT` and `cp --export FORMAT`: one of Google's own
+  documents converted through Drive's `files.export`, as `txt`, `md`, `html`,
+  `pdf`, `docx` (Docs), `xlsx`, `csv` (Sheets) or `pptx` (Slides). A download
+  is written owner-only, with the format's extension when the destination is a
+  directory, and a file already there with the same bytes is left alone. Drive
+  keeps no md5 of an export, so it is not checked: `--json` says
+  `"md5_checked": false` and the human output says so on stderr. New reasons:
+  `not_exportable` (a folder or a file with bytes), `export_format` (a format
+  the document does not offer; the remedy lists those it does) and
+  `export_too_large` (Drive's 10 MB export limit).
+- `cat`, `cp` and `rm` take a file's own id (`gdrive:<profile>/<id>`), so one
+  of two files that share a name can be read, downloaded or trashed.
 - `stat --help` no longer says that an item shared with the account often has
   no parent: that has not been observed. `docs/drive.md` separates what Google
   documents, what a real account answered, and what has not been observed.
+- Built on cli-common v0.43.0.
 
 ## 0.2.0
 

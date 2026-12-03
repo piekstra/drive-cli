@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use pk_cli_core::{confirm, output, CliError};
 use pk_cli_drive::google::{
-    md5_file, Drive, DriveCli, Existing, ItemDetails, ItemKind, ListedItem, Listing, Permission,
-    Sharing,
+    md5_file, Drive, DriveCli, Existing, ExportFormat, Exported, ItemDetails, ItemKind, ListedItem,
+    Listing, Permission, Sharing,
 };
 use pk_cli_drive::{reason, RemoteRead, RemoteStore};
 use serde_json::{json, Map, Value};
@@ -421,15 +421,23 @@ pub fn cat(
     profile: Option<&str>,
     args: &CatArgs,
     json: bool,
+    quiet: bool,
 ) -> Result<(), CliError> {
     let a = drive_address(&args.address, "cat")?;
     check_profile(profile, &a)?;
-    if a.rel.is_empty() {
-        return Err(CliError::Usage(
-            "name a file under the folder id: gdrive:<profile>/<folder id>/<path>".into(),
-        ));
+    if let Some(format) = args.export {
+        let d = open(cli, &a.store, Listing::Whole)?;
+        let x = exported(&d, &a, format, &args.address)?;
+        return cat_exported(&d, &a, &x, json, quiet);
     }
     let d = open(cli, &a.store, Listing::Whole)?;
+    let tmp = pk_cli_drive::private_temp_dir(&format!("{BIN}-cat"))?;
+    let path = tmp.path().join("file");
+    if a.rel.is_empty() {
+        // A file's own id: the way to one of two files that share a name.
+        let f = d.read_file("", &path)?.ok_or_else(|| not_found(&d, ""))?;
+        return cat_file(&d, &a, &path, f.md5().unwrap_or_default(), json);
+    }
     let md5 = match item(&d, &a.rel).map_err(|e| explained(e, &args.address))? {
         Item::File(md5) => md5,
         Item::Missing => return Err(not_found(&d, &a.rel)),
@@ -442,16 +450,25 @@ pub fn cat(
             )))
         }
     };
-    let tmp = pk_cli_drive::private_temp_dir(&format!("{BIN}-cat"))?;
-    let path = tmp.path().join("file");
     d.copy_out(&a.rel, &path)?;
+    cat_file(&d, &a, &path, md5, json)
+}
+
+/// A downloaded file's bytes on stdout, or `drive-file/v1`.
+fn cat_file(
+    d: &Drive,
+    a: &DriveAddress,
+    path: &Path,
+    md5: String,
+    json: bool,
+) -> Result<(), CliError> {
     if json {
-        let bytes = fs::read(&path).map_err(|e| CliError::Other(format!("reading back: {e}")))?;
+        let bytes = fs::read(path).map_err(|e| CliError::Other(format!("reading back: {e}")))?;
         let (encoding, content) = match String::from_utf8(bytes) {
             Ok(text) => ("utf-8", text),
             Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
         };
-        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         output::emit(
             true,
             "drive-file",
@@ -466,13 +483,145 @@ pub fn cat(
         );
         return Ok(());
     }
-    let mut file = fs::File::open(&path).map_err(|e| CliError::Other(format!("reading: {e}")))?;
+    let mut file = fs::File::open(path).map_err(|e| CliError::Other(format!("reading: {e}")))?;
     let mut out = std::io::stdout().lock();
     match std::io::copy(&mut file, &mut out).and_then(|_| out.flush()) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
         Err(e) => Err(CliError::Other(format!("writing to stdout: {e}"))),
     }
+}
+
+// ── export ──────────────────────────────────────────────────────────────
+
+/// The Google document at `a`, converted to `format`.
+fn exported(
+    d: &Drive,
+    a: &DriveAddress,
+    format: ExportFormat,
+    address: &str,
+) -> Result<Exported, CliError> {
+    d.export(&a.rel, format)
+        .map_err(|e| explained(e, address))?
+        .ok_or_else(|| not_found(d, &a.rel))
+}
+
+/// The note every export carries: what was not checked, and why.
+const UNCHECKED: &str = "Google Drive keeps no md5 of an export, so it was not checked";
+
+/// The fields an export adds to its command's output.
+fn export_fields(x: &Exported) -> Value {
+    json!({
+        "format": x.format.name(),
+        "mime_type": x.format.mime(),
+        "from": x.kind,
+        "md5_checked": false,
+    })
+}
+
+fn cat_exported(
+    d: &Drive,
+    a: &DriveAddress,
+    x: &Exported,
+    json: bool,
+    quiet: bool,
+) -> Result<(), CliError> {
+    if json {
+        let (encoding, content) = match String::from_utf8(x.bytes.clone()) {
+            Ok(text) => ("utf-8", text),
+            Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
+        };
+        output::emit(
+            true,
+            "drive-file",
+            json!({
+                "location": d.target(&a.rel),
+                "size": x.bytes.len(),
+                "export": export_fields(x),
+                "encoding": encoding,
+                "content": content,
+            }),
+            |_| {},
+        );
+        return Ok(());
+    }
+    if !quiet {
+        eprintln!("{BIN}: exported as {}; {UNCHECKED}", x.format);
+    }
+    let mut out = std::io::stdout().lock();
+    match out.write_all(&x.bytes).and_then(|_| out.flush()) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
+        Err(e) => Err(CliError::Other(format!("writing to stdout: {e}"))),
+    }
+}
+
+/// `cp --export`: one document, converted, to a local file written
+/// owner-only. A file already there holding the same bytes is unchanged;
+/// other bytes need `--force`.
+fn download_exported(
+    d: &Drive,
+    a: &DriveAddress,
+    local: &Path,
+    into: bool,
+    force: bool,
+    format: ExportFormat,
+    address: &str,
+) -> Result<(String, Copied, Exported), CliError> {
+    let x = exported(d, a, format, address)?;
+    let dest: PathBuf = if into || local.is_dir() {
+        let ext = format!(".{}", x.format.name());
+        let name = if x.name.to_ascii_lowercase().ends_with(&ext) {
+            x.name.clone()
+        } else {
+            format!("{}{ext}", x.name)
+        };
+        if !plain(&name) || name.contains('/') {
+            return Err(CliError::Other(format!(
+                "{} is named `{}`, which would land outside {}; nothing was written",
+                d.target(&a.rel),
+                x.name.escape_debug(),
+                local.display()
+            ))
+            .because(reason::UNSAFE_NAME)
+            .with_remedy("name the local file: gdrv cp --export FORMAT ADDRESS ./file"));
+        }
+        local.join(name)
+    } else {
+        local.to_path_buf()
+    };
+    if dest.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is a directory; name the file inside it, or end the path with `/`",
+            dest.display()
+        )));
+    }
+    let mut done = Copied::default();
+    let shown = dest.display().to_string();
+    if dest.is_file() {
+        let same = fs::read(&dest)
+            .map(|held| held == x.bytes)
+            .map_err(|e| CliError::Other(format!("reading {shown}: {e}")))?;
+        if same {
+            done.unchanged = 1;
+            return Ok((shown, done, x));
+        }
+        if !force {
+            return Err(other_bytes(&shown));
+        }
+        done.replaced = 1;
+    } else {
+        done.copied = 1;
+    }
+    if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if !parent.exists() {
+            private_dir(parent)?;
+        }
+    }
+    pk_cli_core::private_file::write(&dest, &x.bytes, pk_cli_core::private_file::Replace::Always)
+        .map_err(|e| CliError::Other(format!("writing {shown}: {e}")))?;
+    done.bytes = x.bytes.len() as u64;
+    Ok((shown, done, x))
 }
 
 // ── cp ──────────────────────────────────────────────────────────────────
@@ -522,9 +671,13 @@ pub fn cp(
     profile: Option<&str>,
     args: &CpArgs,
     json: bool,
+    quiet: bool,
 ) -> Result<(), CliError> {
     let from = Location::parse(&args.source)?;
     let to = Location::parse(&args.destination)?;
+    if let Some(format) = args.export {
+        return cp_exported(cli, profile, args, format, from, to, json, quiet);
+    }
     let (direction, source, destination, done) =
         match (from, to) {
             (Location::Local { path, .. }, Location::Drive(a)) => {
@@ -587,6 +740,65 @@ pub fn cp(
             ));
         }
         println!("{} → {destination}: {}.", source, parts.join("; "));
+    });
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cp_exported(
+    cli: &DriveCli,
+    profile: Option<&str>,
+    args: &CpArgs,
+    format: ExportFormat,
+    from: Location,
+    to: Location,
+    json: bool,
+    quiet: bool,
+) -> Result<(), CliError> {
+    let (Location::Drive(a), Location::Local { path, into }) = (from, to) else {
+        return Err(CliError::Usage(
+            "--export downloads: the source is a Google document in Drive \
+             (gdrive:<profile>/<id>, or a path under a folder id) and the destination a local \
+             path"
+                .into(),
+        ));
+    };
+    check_profile(profile, &a)?;
+    let d = open(cli, &a.store, Listing::Whole)?;
+    let (destination, done, x) =
+        download_exported(&d, &a, &path, into, args.force, format, &args.source)
+            .map_err(|e| explained(force_remedy(e, args.force, false), &args.source))?;
+    let source = d.target(&a.rel);
+    let payload = json!({
+        "direction": "download",
+        "source": source,
+        "destination": destination,
+        "copied": done.copied,
+        "replaced": done.replaced,
+        "unchanged": done.unchanged,
+        "skipped_documents": 0,
+        "bytes": done.bytes,
+        "export": export_fields(&x),
+    });
+    output::emit(json, "drive-copy", payload, |_| {
+        let what = if done.unchanged > 0 {
+            "unchanged".to_string()
+        } else {
+            format!(
+                "exported as {}, {} bytes{}",
+                x.format,
+                done.bytes,
+                if done.replaced > 0 {
+                    ", replacing the file there"
+                } else {
+                    ""
+                }
+            )
+        };
+        println!("{source} → {destination}: {what}.");
+        if !quiet {
+            eprintln!("{BIN}: {UNCHECKED}");
+        }
     });
     Ok(())
 }
@@ -714,6 +926,9 @@ fn download(
     force: bool,
 ) -> Result<(String, Copied), CliError> {
     let mut done = Copied::default();
+    if a.rel.is_empty() && d.details("")?.is_some_and(|i| i.kind != ItemKind::Folder) {
+        return download_by_id(d, local, into, force);
+    }
     match item(d, &a.rel)? {
         Item::Missing => Err(not_found(d, &a.rel)),
         Item::Document => Err(a_document(d, &a.rel)),
@@ -816,6 +1031,62 @@ fn download(
             Ok((dest.display().to_string(), done))
         }
     }
+}
+
+/// A file named by its own id, downloaded with its md5 checked: the way to
+/// one of two files that share a name.
+fn download_by_id(
+    d: &Drive,
+    local: &Path,
+    into: bool,
+    force: bool,
+) -> Result<(String, Copied), CliError> {
+    let item = d.details("")?.ok_or_else(|| not_found(d, ""))?;
+    if item.kind == ItemKind::Document {
+        return Err(a_document(d, ""));
+    }
+    let dest: PathBuf = if into || local.is_dir() {
+        if !plain(&item.name) {
+            return Err(CliError::Other(format!(
+                "{} is named `{}`, which would land outside {}; nothing was written",
+                d.target(""),
+                item.name.escape_debug(),
+                local.display()
+            ))
+            .because(reason::UNSAFE_NAME)
+            .with_remedy("name the local file: gdrv cp ADDRESS ./file"));
+        }
+        local.join(&item.name)
+    } else {
+        local.to_path_buf()
+    };
+    if dest.is_dir() {
+        return Err(CliError::Usage(format!(
+            "{} is a directory; name the file inside it, or end the path with `/`",
+            dest.display()
+        )));
+    }
+    let mut done = Copied::default();
+    if dest.is_file() {
+        if item.md5.is_some() && md5_file(&dest)? == item.md5.clone().unwrap_or_default() {
+            done.unchanged = 1;
+            return Ok((dest.display().to_string(), done));
+        }
+        if !force {
+            return Err(other_bytes(&dest.display().to_string()));
+        }
+        done.replaced = 1;
+    } else {
+        done.copied = 1;
+    }
+    if let Some(parent) = dest.parent().filter(|p| !p.as_os_str().is_empty()) {
+        if !parent.exists() {
+            private_dir(parent)?;
+        }
+    }
+    let f = d.read_file("", &dest)?.ok_or_else(|| not_found(d, ""))?;
+    done.bytes = f.size().unwrap_or(0);
+    Ok((dest.display().to_string(), done))
 }
 
 // ── mv ──────────────────────────────────────────────────────────────────
@@ -974,10 +1245,9 @@ pub fn rm(
         .collect::<Result<Vec<_>, _>>()?;
     for a in &addresses {
         check_profile(profile, a)?;
-        if a.rel.is_empty() {
+        if a.rel.is_empty() && a.store.folder() == "root" {
             return Err(CliError::Usage(
-                "name a file under the folder id; gdrv rm moves files to the trash, never a \
-                 folder"
+                "root is My Drive, a folder; gdrv rm moves files to the trash, never a folder"
                     .into(),
             ));
         }
@@ -995,6 +1265,18 @@ pub fn rm(
     let mut stores = Vec::new();
     for (a, text) in addresses.iter().zip(&args.addresses) {
         let d = open(cli, &a.store, Listing::Whole)?;
+        if a.rel.is_empty() {
+            // A file's own id: the way to one of two files that share a name.
+            let kind = d.details("")?.map(|i| i.kind);
+            if kind == Some(ItemKind::Folder) {
+                return Err(CliError::Usage(format!(
+                    "{} is a folder; gdrv rm moves files to the trash, never a folder",
+                    d.target("")
+                )));
+            }
+            stores.push(d);
+            continue;
+        }
         match item(&d, &a.rel).map_err(|e| explained(e, text))? {
             Item::File(_) | Item::Document => {}
             Item::Missing => return Err(not_found(&d, &a.rel)),
@@ -1021,10 +1303,13 @@ pub fn rm(
     )?;
     let mut trashed = Vec::new();
     for ((d, a), target) in stores.iter().zip(&addresses).zip(&shown) {
-        let gone = d
-            .delete_file(&a.rel)
-            .and_then(|done| Ok(done && !d.exists(&a.rel)?))
-            .map_err(|e| after_trashing(e, &trashed))?;
+        let gone = if a.rel.is_empty() {
+            d.trash_file("")
+        } else {
+            d.delete_file(&a.rel)
+                .and_then(|done| Ok(done && !d.exists(&a.rel)?))
+        }
+        .map_err(|e| after_trashing(e, &trashed))?;
         if !gone {
             return Err(after_trashing(not_trashed(target), &trashed));
         }

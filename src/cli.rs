@@ -3,7 +3,9 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use pk_cli_core::CommonArgs;
-use pk_cli_drive::google::{DriveCommand, Listing, LoginArgs, LogoutArgs, StatusArgs};
+use pk_cli_drive::google::{
+    DriveCommand, ExportFormat, Listing, LoginArgs, LogoutArgs, StatusArgs,
+};
 use pk_cli_selfupdate::SelfUpdateArgs;
 
 const ADDRESS_HELP: &str = "Drive is addressed as gdrive:<profile>/<folder id>[/<path>]: a Drive \
@@ -73,7 +75,9 @@ pub enum Command {
     ///
     /// The download is checked against Drive's md5 before a byte is printed.
     /// Shortcuts are followed (the whole listing). One of Google's own
-    /// documents has no bytes to print and is exit 2.
+    /// documents has no bytes to print and is exit 2; `--export FORMAT`
+    /// prints it converted. A file's own id (gdrive:<profile>/<id>) reads
+    /// one of two files that share a name.
     #[command(after_help = ADDRESS_HELP)]
     Cat(CatArgs),
 
@@ -86,7 +90,9 @@ pub enum Command {
     /// other bytes refuses the whole copy, before anything is written,
     /// unless --force replaces it (in Drive in place, keeping the file's id
     /// and revisions). Downloads are written owner-only and checked against
-    /// Drive's md5; Google's own documents have no bytes and are skipped.
+    /// Drive's md5; Google's own documents have no bytes and are skipped,
+    /// or with `--export FORMAT` one is downloaded converted. A file's own
+    /// id (gdrive:<profile>/<id>) downloads that file.
     /// Uses the whole listing, so nothing is written onto or through a
     /// shortcut (exit 2) and nothing lands beside one. Copies within Drive
     /// are not supported.
@@ -111,7 +117,9 @@ pub enum Command {
     /// --force and is otherwise exit 6, before anything is read. Every
     /// address is checked before anything is trashed. Folders are not
     /// removed: `gdrv rmdir` trashes an empty one. Uses the whole listing:
-    /// nothing is trashed through a shortcut.
+    /// nothing is trashed through a shortcut. A file's own id
+    /// (gdrive:<profile>/<id>) trashes that file, the way to one of two
+    /// that share a name (`gdrv duplicates` lists their ids).
     #[command(visible_alias = "trash", after_help = ADDRESS_HELP)]
     Rm(RmArgs),
 
@@ -256,9 +264,26 @@ pub struct PermissionsListArgs {
 
 #[derive(Args, Debug)]
 pub struct CatArgs {
-    /// gdrive:<profile>/<folder id>/<path of a file>
+    /// gdrive:<profile>/<folder id>/<path of a file>, or with --export a
+    /// document's own id: gdrive:<profile>/<id>
     #[arg(value_name = "ADDRESS")]
     pub address: String,
+    /// Export one of Google's own documents (Docs, Sheets, Slides) as
+    /// FORMAT: txt, md, html, pdf, docx (Docs), xlsx, csv (Sheets), pptx
+    /// (Slides). Drive keeps no md5 of an export, so it is not checked, and
+    /// exports at most 10 MB.
+    #[arg(long, value_name = "FORMAT", value_parser = export_format)]
+    pub export: Option<ExportFormat>,
+}
+
+/// `--export`'s value: one of [`ExportFormat::ALL`] by name.
+fn export_format(s: &str) -> Result<ExportFormat, String> {
+    ExportFormat::parse(s).ok_or_else(|| {
+        format!(
+            "`{s}` is not an export format; one of: {}",
+            ExportFormat::names()
+        )
+    })
 }
 
 #[derive(Args, Debug)]
@@ -277,6 +302,11 @@ pub struct CpArgs {
     /// second per user, so uploads never go past 4.
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=8))]
     pub transfers: Option<u8>,
+    /// Download one Google document converted, as FORMAT (see `gdrv cat
+    /// --help`). The file gets the format's extension when the destination
+    /// is a directory, and is written owner-only.
+    #[arg(long, value_name = "FORMAT", value_parser = export_format, conflicts_with = "transfers")]
+    pub export: Option<ExportFormat>,
 }
 
 #[derive(Args, Debug)]
@@ -294,7 +324,8 @@ pub struct MvArgs {
 
 #[derive(Args, Debug)]
 pub struct RmArgs {
-    /// gdrive:<profile>/<folder id>/<path of a file>, one or more.
+    /// gdrive:<profile>/<folder id>/<path of a file>, or a file's own id
+    /// (gdrive:<profile>/<id>); one or more.
     #[arg(value_name = "ADDRESS", required = true, num_args = 1..)]
     pub addresses: Vec<String>,
     /// Do not ask (required when there is no terminal to ask on).

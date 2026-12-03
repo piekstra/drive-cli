@@ -32,8 +32,8 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Permissions(PermissionsCommand::List(args)) => {
             files::permissions_list(&drive_cli()?, profile, args, json)
         }
-        Command::Cat(args) => files::cat(&drive_cli()?, profile, args, json),
-        Command::Cp(args) => files::cp(&drive_cli()?, profile, args, json),
+        Command::Cat(args) => files::cat(&drive_cli()?, profile, args, json, cli.common.quiet),
+        Command::Cp(args) => files::cp(&drive_cli()?, profile, args, json, cli.common.quiet),
         Command::Mv(args) => files::mv(&drive_cli()?, profile, args, json),
         Command::Rm(args) => {
             files::rm(&drive_cli()?, profile, args, json, cli.common.interactive())
