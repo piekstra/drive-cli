@@ -839,3 +839,184 @@ fn a_limited_folder_says_so_and_grants_on_it_are_direct() {
         (&Value::from("metadata"), &Value::from("inherited"))
     );
 }
+
+#[test]
+fn a_google_document_is_exported_by_cat_and_cp() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let docs = f.add_folder(ROOT_ID, "docs");
+    let doc = f.add_google(&docs, "Notes", "document", "synthetic text\n");
+    f.add_google(&docs, "Sums", "spreadsheet", "1,2\n");
+    f.add_file(&docs, "a.txt", b"bytes");
+
+    // cat: the text on stdout, a note on stderr that nothing was checked.
+    let out = e.run(&["cat", "--export", "md", &at("docs/Notes")]);
+    assert!(out.status.success());
+    assert_eq!(out.stdout, b"exported as text/markdown\nsynthetic text\n");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no md5"));
+    let quiet = e.run(&["-q", "cat", "--export", "md", &at("docs/Notes")]);
+    assert!(
+        quiet.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&quiet.stderr)
+    );
+    // By the document's own id, as JSON.
+    let v = e.ok(&["cat", "--export", "txt", &format!("gdrive:{PROFILE}/{doc}")]);
+    assert_eq!(v["schema"], "drive-file/v1");
+    assert_eq!(v["content"], "exported as text/plain\nsynthetic text\n");
+    assert_eq!(v["export"]["format"], "txt");
+    assert_eq!(v["export"]["md5_checked"], false);
+    assert!(v.get("md5").is_none(), "{v}");
+
+    // cp into a directory: the format's extension, owner-only.
+    let dir = e.path("out");
+    std::fs::create_dir(&dir).unwrap();
+    let v = e.ok(&[
+        "cp",
+        "--export",
+        "md",
+        &at("docs/Notes"),
+        &format!("{}/", s(&dir)),
+    ]);
+    let written = dir.join("Notes.md");
+    assert_eq!(v["destination"], s(&written));
+    assert_eq!(
+        (v["copied"].as_u64(), v["export"]["md5_checked"].as_bool()),
+        (Some(1), Some(false))
+    );
+    assert_eq!(
+        std::fs::read(&written).unwrap(),
+        b"exported as text/markdown\nsynthetic text\n"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&written).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    // Again: the same bytes, unchanged. Other bytes there need --force.
+    let v = e.ok(&["cp", "--export", "md", &at("docs/Notes"), s(&dir)]);
+    assert_eq!(v["unchanged"], 1);
+    std::fs::write(&written, b"edited").unwrap();
+    let err = e.fails(2, &["cp", "--export", "md", &at("docs/Notes"), s(&dir)]);
+    assert_eq!(err["reason"], "existing_differs");
+    let v = e.ok(&[
+        "cp",
+        "--force",
+        "--export",
+        "md",
+        &at("docs/Notes"),
+        s(&dir),
+    ]);
+    assert_eq!(v["replaced"], 1);
+    // A named file takes the name as given.
+    let named = e.path("named.csv");
+    e.ok(&["cp", "--export", "csv", &at("docs/Sums"), s(&named)]);
+    assert_eq!(
+        std::fs::read(&named).unwrap(),
+        b"exported as text/csv\n1,2\n"
+    );
+
+    // Refusals: a format the document lacks, a file with bytes, a folder,
+    // an upload, a word that is no format.
+    let err = e.fails(2, &["cat", "--export", "md", &at("docs/Sums")]);
+    assert_eq!(err["reason"], "export_format");
+    assert!(
+        err["remedy"].as_str().unwrap().contains("xlsx, csv"),
+        "{err}"
+    );
+    for rel in ["docs/a.txt", "docs"] {
+        let err = e.fails(2, &["cat", "--export", "txt", &at(rel)]);
+        assert_eq!(err["reason"], "not_exportable", "{rel}");
+    }
+    let up = e.write("up.txt", b"x");
+    e.fails(2, &["cp", "--export", "txt", s(&up), &at("docs/")]);
+    let out = e.run(&["cat", "--export", "markdown", &at("docs/Notes")]);
+    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(
+        e.fails(4, &["cat", "--export", "txt", &at("docs/none")])["code"],
+        "not_found"
+    );
+}
+
+#[test]
+fn a_file_is_read_copied_and_trashed_by_its_own_id() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let one = f.add_file(ROOT_ID, "same.md", b"first");
+    let two = f.add_file(ROOT_ID, "same.md", b"second");
+    let id = |x: &str| format!("gdrive:{PROFILE}/{x}");
+    // The path names two files and is refused; each id names one.
+    assert_eq!(
+        e.fails(1, &["cat", &at("same.md")])["reason"],
+        "duplicate_name"
+    );
+    let out = e.run(&["cat", &id(&two)]);
+    assert_eq!(out.stdout, b"second");
+    let v = e.ok(&["cat", &id(&one)]);
+    assert_eq!(
+        (v["content"].as_str(), v["md5"].is_string()),
+        (Some("first"), true)
+    );
+
+    let dir = e.path("got");
+    std::fs::create_dir(&dir).unwrap();
+    let v = e.ok(&["cp", &id(&two), s(&dir)]);
+    assert_eq!(v["copied"], 1);
+    assert_eq!(std::fs::read(dir.join("same.md")).unwrap(), b"second");
+    assert_eq!(e.ok(&["cp", &id(&two), s(&dir)])["unchanged"], 1);
+
+    let v = e.ok(&["rm", "--force", &id(&one)]);
+    assert_eq!(v["trashed"], 1);
+    assert!(f.is_trashed(&one) && !f.is_trashed(&two));
+    // The name is one file's again; the trashed id is gone.
+    assert_eq!(e.run(&["cat", &at("same.md")]).stdout, b"second");
+    e.fails(4, &["rm", "--force", &id(&one)]);
+    // A folder's id is not a file.
+    let dir_id = f.add_folder(ROOT_ID, "kept");
+    e.fails(2, &["rm", "--force", &id(&dir_id)]);
+    assert!(!f.is_trashed(&dir_id));
+}
+
+#[test]
+fn an_id_or_an_export_that_is_refused_touches_nothing() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let id = |x: &str| format!("gdrive:{PROFILE}/{x}");
+    let dir = f.add_folder(ROOT_ID, "kept");
+    let doc = f.add_google(ROOT_ID, "Notes", "document", "x\n");
+    let out = e.path("out");
+    std::fs::create_dir(&out).unwrap();
+
+    // By id: a folder is not read, a document has no bytes to read.
+    e.fails(2, &["cat", &id(&dir)]);
+    assert_eq!(e.fails(2, &["cat", &id(&doc)])["reason"], "google_document");
+    assert_eq!(
+        e.fails(2, &["cp", &id(&doc), s(&out)])["reason"],
+        "google_document"
+    );
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+    // rm by id trashes a Google document, as rm by path does.
+    assert_eq!(e.ok(&["rm", "--force", &id(&doc)])["trashed"], 1);
+    assert!(f.is_trashed(&doc));
+
+    // A document named so that it would land outside the directory.
+    let big = f.add_google(ROOT_ID, "Big", "document", "x\n");
+    let unsafe_id = f.add_google(&dir, "../x", "document", "x\n");
+    let err = e.fails(
+        1,
+        &[
+            "cp",
+            "--export",
+            "txt",
+            &id(&unsafe_id),
+            &format!("{}/", s(&out)),
+        ],
+    );
+    assert_eq!(err["reason"], "unsafe_name", "{err}");
+    // Drive's 10 MB export limit.
+    f.too_large_to_export(&big);
+    let err = e.fails(1, &["cat", "--export", "txt", &at("Big")]);
+    assert_eq!(err["reason"], "export_too_large", "{err}");
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+}

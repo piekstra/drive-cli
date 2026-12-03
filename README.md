@@ -89,10 +89,10 @@ must name the same profile, or the command is exit 2.
 | `ls <address> [-R]` | One level: folders and files. `-R`: every file below, by path. Each item has its Drive id, the id of the folder it is in (`parent`), and each file its size, modified time and md5. Items that share a name are each listed | `--listing`, default `whole` | `drive-entry-list/v1` |
 | `stat <address>` | One item: its id, the id of the folder that holds it (`parent`), size, modified time, md5, and whether this account owns it, has shared it and may share it. A file or folder is also addressed by its id alone (`gdrive:<profile>/<id>`). Read only | `whole` | `drive-item/v1` |
 | `permissions list <address>` | Who may open an item: each grant's type, role, email or domain and source (`direct`, `inherited` from a folder above, or `unknown`), `link_sharing`, and `can_share`. Read only: nothing is shared or unshared | `whole` | `drive-permission-list/v1` |
-| `cat <address>` | One file's bytes on stdout. With `--json`, the content as UTF-8 text or base64 | `whole` | `drive-file/v1` |
-| `cp <source> <destination>` | A file or a tree, local to Drive or Drive to local | `whole` | `drive-copy/v1` |
+| `cat <address>` | One file's bytes on stdout. With `--json`, the content as UTF-8 text or base64. `--export FORMAT` prints one of Google's own documents converted (`txt`, `md`, `html`, `pdf`, `docx` for Docs; `xlsx`, `csv` for Sheets; `pptx` for Slides); Drive keeps no md5 of an export, so it is not checked, and the output says so: with `--json`, `md5` is left out and an `export` object holds `format`, `mime_type`, `from` (the Google type) and `md5_checked: false`. A file's own id (`gdrive:<profile>/<id>`) reads that file | `whole` | `drive-file/v1` |
+| `cp <source> <destination>` | A file or a tree, local to Drive or Drive to local. `--export FORMAT` downloads one Google document converted, owner-only, with the format's extension when the destination is a directory; `--json` adds the same `export` object. A file's own id (`gdrive:<profile>/<id>`) downloads that file | `whole` | `drive-copy/v1` |
 | `mv <source> <destination>` | Move or rename a file within one folder id's tree | `whole` | `drive-move/v1` |
-| `rm <address>...` | Move files to the Drive trash, recoverable there for 30 days | `whole` | `drive-trash/v1` |
+| `rm <address>...` | Move files to the Drive trash, recoverable there for 30 days. A file's own id (`gdrive:<profile>/<id>`) trashes that file, as `cat` and `cp` read it: the way to one of two files that share a name | `whole` | `drive-trash/v1` |
 | `rmdir <address>...` | Move empty folders to the Drive trash; one holding anything is refused (reason `not_empty`) | `whole` | `drive-rmdir/v1` |
 | `mkdir <address>` | Make a folder and any missing parents | `whole` | `drive-mkdir/v1` |
 | `md5sum <address>` (alias `hashes`) | The md5 Drive holds for a file, or for every file below a folder | `--listing`, default `whole` | `drive-hash-list/v1` |
@@ -175,6 +175,7 @@ already there.
 With `--json`, an error is one document on stdout:
 `{"error": {"code", "message", "reason", "remedy"}}`. `reason` is set when a
 script can act on it: `existing_differs`, `occupied`, `google_document`,
+`not_exportable`, `export_format`, `export_too_large`,
 `shortcut`, `not_empty`, `unsafe_name`, `duplicate_name`,
 `permissions_hidden`.
 
