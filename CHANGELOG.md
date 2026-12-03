@@ -11,7 +11,8 @@ All notable changes to gdrv. The format follows
   is written owner-only, with the format's extension when the destination is a
   directory, and a file already there with the same bytes is left alone. Drive
   keeps no md5 of an export, so it is not checked: `--json` says
-  `"md5_checked": false` and the human output says so on stderr. New reasons:
+  an `export` object (`format`, `mime_type`, `from`, `md5_checked: false`) in
+  place of `md5`, and the human output says so on stderr. New reasons:
   `not_exportable` (a folder or a file with bytes), `export_format` (a format
   the document does not offer; the remedy lists those it does) and
   `export_too_large` (Drive's 10 MB export limit).

@@ -264,8 +264,8 @@ pub struct PermissionsListArgs {
 
 #[derive(Args, Debug)]
 pub struct CatArgs {
-    /// gdrive:<profile>/<folder id>/<path of a file>, or with --export a
-    /// document's own id: gdrive:<profile>/<id>
+    /// gdrive:<profile>/<folder id>/<path of a file>, or a file's own id:
+    /// gdrive:<profile>/<id> (with --export, a Google document's own id)
     #[arg(value_name = "ADDRESS")]
     pub address: String,
     /// Export one of Google's own documents (Docs, Sheets, Slides) as

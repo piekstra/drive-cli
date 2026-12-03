@@ -428,18 +428,30 @@ pub fn cat(
     if let Some(format) = args.export {
         let d = open(cli, &a.store, Listing::Whole)?;
         let x = exported(&d, &a, format, &args.address)?;
-        return cat_exported(&d, &a, &x, json, quiet);
+        return cat_exported(&d, &a, x, json, quiet);
     }
     let d = open(cli, &a.store, Listing::Whole)?;
     let tmp = pk_cli_drive::private_temp_dir(&format!("{BIN}-cat"))?;
     let path = tmp.path().join("file");
     if a.rel.is_empty() {
         // A file's own id: the way to one of two files that share a name.
+        match d.details("")?.map(|i| i.kind) {
+            None => return Err(not_found(&d, "")),
+            Some(ItemKind::Document) => return Err(a_document(&d, "")),
+            Some(ItemKind::Folder) => {
+                return Err(CliError::Usage(format!(
+                    "{} is a folder; `gdrv ls {}` lists it",
+                    d.target(""),
+                    args.address
+                )))
+            }
+            Some(ItemKind::File) => {}
+        }
         let f = d.read_file("", &path)?.ok_or_else(|| not_found(&d, ""))?;
-        return cat_file(&d, &a, &path, f.md5().unwrap_or_default(), json);
+        return cat_file(&d, &a, &path, f.md5(), json);
     }
     let md5 = match item(&d, &a.rel).map_err(|e| explained(e, &args.address))? {
-        Item::File(md5) => md5,
+        Item::File(md5) => Some(md5),
         Item::Missing => return Err(not_found(&d, &a.rel)),
         Item::Document => return Err(a_document(&d, &a.rel)),
         Item::Folder => {
@@ -459,7 +471,7 @@ fn cat_file(
     d: &Drive,
     a: &DriveAddress,
     path: &Path,
-    md5: String,
+    md5: Option<String>,
     json: bool,
 ) -> Result<(), CliError> {
     if json {
@@ -469,18 +481,16 @@ fn cat_file(
             Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
         };
         let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        output::emit(
-            true,
-            "drive-file",
-            json!({
-                "location": d.target(&a.rel),
-                "size": size,
-                "md5": md5,
-                "encoding": encoding,
-                "content": content,
-            }),
-            |_| {},
-        );
+        let mut v = json!({
+            "location": d.target(&a.rel),
+            "size": size,
+            "encoding": encoding,
+            "content": content,
+        });
+        if let Some(md5) = md5 {
+            v["md5"] = json!(md5);
+        }
+        output::emit(true, "drive-file", v, |_| {});
         return Ok(());
     }
     let mut file = fs::File::open(path).map_err(|e| CliError::Other(format!("reading: {e}")))?;
@@ -522,12 +532,14 @@ fn export_fields(x: &Exported) -> Value {
 fn cat_exported(
     d: &Drive,
     a: &DriveAddress,
-    x: &Exported,
+    x: Exported,
     json: bool,
     quiet: bool,
 ) -> Result<(), CliError> {
     if json {
-        let (encoding, content) = match String::from_utf8(x.bytes.clone()) {
+        let size = x.bytes.len();
+        let fields = export_fields(&x);
+        let (encoding, content) = match String::from_utf8(x.bytes) {
             Ok(text) => ("utf-8", text),
             Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
         };
@@ -536,8 +548,8 @@ fn cat_exported(
             "drive-file",
             json!({
                 "location": d.target(&a.rel),
-                "size": x.bytes.len(),
-                "export": export_fields(x),
+                "size": size,
+                "export": fields,
                 "encoding": encoding,
                 "content": content,
             }),
@@ -926,8 +938,10 @@ fn download(
     force: bool,
 ) -> Result<(String, Copied), CliError> {
     let mut done = Copied::default();
-    if a.rel.is_empty() && d.details("")?.is_some_and(|i| i.kind != ItemKind::Folder) {
-        return download_by_id(d, local, into, force);
+    if a.rel.is_empty() {
+        if let Some(item) = d.details("")?.filter(|i| i.kind != ItemKind::Folder) {
+            return download_by_id(d, item, local, into, force);
+        }
     }
     match item(d, &a.rel)? {
         Item::Missing => Err(not_found(d, &a.rel)),
@@ -1037,11 +1051,11 @@ fn download(
 /// one of two files that share a name.
 fn download_by_id(
     d: &Drive,
+    item: ItemDetails,
     local: &Path,
     into: bool,
     force: bool,
 ) -> Result<(String, Copied), CliError> {
-    let item = d.details("")?.ok_or_else(|| not_found(d, ""))?;
     if item.kind == ItemKind::Document {
         return Err(a_document(d, ""));
     }
@@ -1068,7 +1082,7 @@ fn download_by_id(
     }
     let mut done = Copied::default();
     if dest.is_file() {
-        if item.md5.is_some() && md5_file(&dest)? == item.md5.clone().unwrap_or_default() {
+        if item.md5.as_deref() == Some(md5_file(&dest)?.as_str()) {
             done.unchanged = 1;
             return Ok((dest.display().to_string(), done));
         }

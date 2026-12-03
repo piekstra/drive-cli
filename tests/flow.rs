@@ -977,3 +977,46 @@ fn a_file_is_read_copied_and_trashed_by_its_own_id() {
     e.fails(2, &["rm", "--force", &id(&dir_id)]);
     assert!(!f.is_trashed(&dir_id));
 }
+
+#[test]
+fn an_id_or_an_export_that_is_refused_touches_nothing() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let id = |x: &str| format!("gdrive:{PROFILE}/{x}");
+    let dir = f.add_folder(ROOT_ID, "kept");
+    let doc = f.add_google(ROOT_ID, "Notes", "document", "x\n");
+    let out = e.path("out");
+    std::fs::create_dir(&out).unwrap();
+
+    // By id: a folder is not read, a document has no bytes to read.
+    e.fails(2, &["cat", &id(&dir)]);
+    assert_eq!(e.fails(2, &["cat", &id(&doc)])["reason"], "google_document");
+    assert_eq!(
+        e.fails(2, &["cp", &id(&doc), s(&out)])["reason"],
+        "google_document"
+    );
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+    // rm by id trashes a Google document, as rm by path does.
+    assert_eq!(e.ok(&["rm", "--force", &id(&doc)])["trashed"], 1);
+    assert!(f.is_trashed(&doc));
+
+    // A document named so that it would land outside the directory.
+    let big = f.add_google(ROOT_ID, "Big", "document", "x\n");
+    let unsafe_id = f.add_google(&dir, "../x", "document", "x\n");
+    let err = e.fails(
+        1,
+        &[
+            "cp",
+            "--export",
+            "txt",
+            &id(&unsafe_id),
+            &format!("{}/", s(&out)),
+        ],
+    );
+    assert_eq!(err["reason"], "unsafe_name", "{err}");
+    // Drive's 10 MB export limit.
+    f.too_large_to_export(&big);
+    let err = e.fails(1, &["cat", "--export", "txt", &at("Big")]);
+    assert_eq!(err["reason"], "export_too_large", "{err}");
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+}
