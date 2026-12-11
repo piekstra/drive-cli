@@ -27,6 +27,16 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Auth(AuthCommand::Login(args)) => drive(&DriveCommand::Login(args.clone())),
         Command::Auth(AuthCommand::Status(args)) => drive(&DriveCommand::Status(args.clone())),
         Command::Auth(AuthCommand::Logout(args)) => drive(&DriveCommand::Logout(args.clone())),
+        Command::Auth(AuthCommand::Key(args)) => {
+            let code = pk_cli_drive::google::DriveCli::default_vault(context::BIN)?
+                .check_key(args)?
+                .emit(json);
+            if code != 0 {
+                // The report is the one document; an error would be another.
+                std::process::exit(code);
+            }
+            Ok(())
+        }
         Command::Ls(args) => files::ls(&drive_cli()?, profile, args, json),
         Command::Stat(args) => files::stat(&drive_cli()?, profile, args, json),
         Command::Permissions(PermissionsCommand::List(args)) => {
