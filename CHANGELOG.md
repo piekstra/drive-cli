@@ -3,6 +3,16 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.3.1
+
+- `auth key [--no-dialog | --wait N]`: reads the vault's key from the
+  keychain past every cache and says whether macOS had to ask (auth-key/v1).
+  `--no-dialog` tells a scheduled job whether it can read the key with nobody
+  at the screen, and exits 3 when a dialog would be needed. Any read that
+  fails exits non-zero.
+- serde_json 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) and serde 1.0.230
+  (1.0.229 was yanked).
+
 ## 0.3.0
 
 - `cat --export FORMAT` and `cp --export FORMAT`: one of Google's own
