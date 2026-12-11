@@ -186,6 +186,11 @@ pub enum AuthCommand {
     Status(StatusArgs),
     /// The same as `gdrv logout`.
     Logout(LogoutArgs),
+    /// Read the vault's key from the keychain past every cache and say
+    /// whether macOS had to ask (auth-key/v1). The first command to run
+    /// after an install; `--no-dialog` says whether a scheduled job could
+    /// read it with nobody at the screen.
+    Key(pk_cli_auth::key::KeyArgs),
 }
 
 #[derive(Subcommand, Debug)]

@@ -58,6 +58,7 @@ in with `--client-stdin` to keep it off disk entirely.
 | `about --profile <NAME>` | The account and its storage |
 | `folder create <NAME>`, `folder list` | Folders at the top of My Drive |
 | `auth login`, `auth status`, `auth logout` | The family's spelling of the same three |
+| `auth key [--no-dialog \| --wait N]` | Read the vault's key from the keychain and say whether macOS had to ask (auth-key/v1). Run it first after an install; `--no-dialog` tells a scheduled job whether it can read the key with nobody at the screen (exit 3 when a dialog would be needed); `--wait N` bounds how long it waits for a dialog's answer. Exits non-zero whenever the key was not read |
 
 A profile is one Google account, and there is no default profile. The full
 `drive` scope is the default; Google lists it as restricted, so an

@@ -26,6 +26,7 @@ const COMMANDS: &[&[&str]] = &[
     &["auth", "login"],
     &["auth", "status"],
     &["auth", "logout"],
+    &["auth", "key"],
     &["ls"],
     &["stat"],
     &["permissions"],
