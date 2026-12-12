@@ -40,8 +40,12 @@ lone profile is not picked either, so a command never acts on an account its
 caller did not name. Each profile has its own client and tokens, and a request
 is sent with the tokens of the profile named. A command keeps to the Google
 account it started for: the tokens' entry in the vault names their account, and
-tokens of another one are refused (exit 3, reason `account_mismatch`). One key in the keychain seals
-every profile's entries: the grant macOS asks for covers them all.
+tokens of another one are refused (exit 3, reason `account_mismatch`). An entry
+stored before 0.4.2 names no account and is trusted to match `drive.json`, also
+after its tokens are renewed. `gdrv status --profile <NAME>`, which asks Google,
+says whether it does, and a new sign-in writes the account. One key in the
+keychain seals every profile's entries: the grant macOS asks for covers them
+all.
 
 `logout --forget` and `profiles remove` delete the profile's entries and its
 record, and the vault's key item in the keychain once the vault holds no entry.
