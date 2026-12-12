@@ -3,6 +3,32 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.4.2
+
+- **Fixed: a command could read and write another Google account's Drive than
+  its profile's.** In 0.4.1 and earlier, a `login --account` that moved a
+  profile to another account stored the new tokens and then failed to write
+  `drive.json` (a full disk, a file that cannot be written) left the profile
+  named for the first account and using the second one's Drive. A command that
+  was running during a `login --account` went on in the new account's Drive.
+  The tokens' entry in the vault now names its account, and a command whose
+  tokens are another account's sends nothing: exit 3, reason
+  `account_mismatch`. To check a profile signed in by an earlier version, run
+  `gdrv status --profile <NAME>`, which asks Google whose tokens they are and
+  warns when they are not the profile's account's.
+- `logout --revoke` revokes the grant while the sign-in is still stored, and
+  then deletes it. It deleted first, so a keychain that did not give the key
+  left a live grant and no tokens to revoke it with. That now stops it with
+  nothing changed. A revocation that fails is exit 1, as before.
+- `login` and `client import` check that the result can be stored before the
+  browser opens or the client is read.
+- **`error.reason` of a key the keychain did not give is `key_not_read`.** It was
+  `credential_unreadable` where nobody answered, and missing where the dialog was
+  denied. `credential_unreadable` means a damaged entry.
+- `status` fails with that error when the key was not given. It said that the
+  sign-in had lapsed, exit 0, and advised a new one.
+- Built on cli-common v0.56.0. 0.4.1 reads what this version stores.
+
 ## 0.4.1
 
 - `auth key` on a lost or damaged key (exit 1, reason `vault_key_unusable`)

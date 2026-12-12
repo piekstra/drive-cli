@@ -38,8 +38,14 @@ Every command that touches an account names its profile, by `--profile <NAME>`
 or in its address. No default, environment variable or setting picks one, and a
 lone profile is not picked either, so a command never acts on an account its
 caller did not name. Each profile has its own client and tokens, and a request
-is sent with the tokens of the profile named. One key in the keychain seals
-every profile's entries: the grant macOS asks for covers them all.
+is sent with the tokens of the profile named. A command keeps to the Google
+account it started for: the tokens' entry in the vault names their account, and
+tokens of another one are refused (exit 3, reason `account_mismatch`). An entry
+stored before 0.4.2 names no account and is trusted to match `drive.json`, also
+after its tokens are renewed. `gdrv status --profile <NAME>`, which asks Google,
+says whether it does, and a new sign-in writes the account. One key in the
+keychain seals every profile's entries: the grant macOS asks for covers them
+all.
 
 `logout --forget` and `profiles remove` delete the profile's entries and its
 record, and the vault's key item in the keychain once the vault holds no entry.
@@ -56,8 +62,10 @@ While another profile has one, the key stays.
   token off the machine.
 - **`logout`** removes the tokens from this machine. Google still holds the
   grant.
-- **`logout --revoke`** then revokes the grant at Google. The tokens are deleted
-  here first, so a failed revocation cannot be repeated: the error names the
+- **`logout --revoke`** revokes the grant at Google and then deletes the tokens
+  here. If the keychain does not give the key, neither is done. A run that is cut
+  off is finished by the same command. A revocation that fails cannot be
+  repeated, since the tokens are deleted all the same: the error names the
   account and Google's page to remove the app's access. A revocation ends every
   sign-in of the account through any OAuth client of the same Cloud project:
   another CLI's, a web app's, on every machine.

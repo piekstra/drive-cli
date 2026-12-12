@@ -383,6 +383,29 @@ fn two_profiles_never_share_a_sign_in() {
     assert_eq!(home.requests(), Vec::<String>::new());
 }
 
+/// A profile whose record names another account than its stored sign-in is of:
+/// nothing is sent, and signing in to the account meant mends it.
+#[test]
+fn tokens_of_another_account_than_the_records_send_nothing() {
+    let e = Env::signed_in();
+    let there = format!("gdrive:{PROFILE}/{ROOT_ID}");
+    e.ok(&["ls", &there]);
+    let mut record: Value =
+        serde_json::from_slice(&std::fs::read(e.path(DRIVE_JSON)).unwrap()).unwrap();
+    let account = record["profiles"][PROFILE]["account"].take();
+    assert!(account.is_string());
+    record["profiles"][PROFILE]["account"] = "another@example.test".into();
+    e.write(DRIVE_JSON, record.to_string().as_bytes());
+    e.fake().clear_requests();
+    for _ in 0..2 {
+        assert_eq!(e.fails(3, &["ls", &there])["reason"], "account_mismatch");
+    }
+    assert_eq!(e.fake().requests(), Vec::<String>::new());
+
+    e.login(&["--account", account.as_str().unwrap()]);
+    e.ok(&["ls", &there]);
+}
+
 #[test]
 fn a_client_from_another_cli_needs_its_profile_named() {
     let e = Env::signed_in();
@@ -415,9 +438,8 @@ fn a_client_from_another_cli_needs_its_profile_named() {
     // to stands in for a dialog nobody answers.
     #[cfg(unix)]
     {
-        std::fs::remove_file(e.path(KEYS)).unwrap();
         let made = std::process::Command::new("mkfifo")
-            .arg(e.path(KEYS))
+            .arg(e.path(&format!("othercli-{KEYS}")))
             .status()
             .unwrap();
         assert!(made.success());
@@ -435,6 +457,7 @@ fn a_client_from_another_cli_needs_its_profile_named() {
             err["message"].as_str().unwrap().contains("othercli"),
             "{err}"
         );
+        assert_eq!(err["reason"], "key_not_read");
     }
 }
 

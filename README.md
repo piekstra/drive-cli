@@ -52,7 +52,7 @@ in with `--client-stdin` to keep it off disk entirely.
 |---|---|
 | `login --profile <NAME>` | Sign a profile in to one Google account. `--scope file` asks for `drive.file` instead of full Drive; `--account <EMAIL>` refuses a sign-in to any other account |
 | `status --profile <NAME>` | Whether the profile is signed in, and as whom. `--local` reads no keychain |
-| `logout --profile <NAME>` | Remove the profile's sign-in from this machine. `--revoke` then revokes the grant at Google: if that fails it is exit 1, and the error names the page to remove access on, since a second run has nothing left to revoke. `--forget` removes the profile too, and the key in the keychain once no profile is left |
+| `logout --profile <NAME>` | Remove the profile's sign-in from this machine. `--revoke` revokes the grant at Google first: if that fails the sign-in is removed all the same and it is exit 1, and the error names the page to remove access on, since a second run has nothing left to revoke. `--forget` removes the profile too, and the key in the keychain once no profile is left |
 | `client import --profile <NAME>` | Store a client for a profile without signing in: `--file`, `--stdin`, `--from-profile <NAME>` to copy another profile's, or `--from-cli <CLI> --cli-profile <NAME>` to copy one from another family CLI's Drive profile |
 | `profiles list` | The profiles on this machine. Needs no profile and reads no keychain |
 | `profiles remove <NAME>` | Remove a profile: its sign-in, its OAuth client and its record. Asks first, or needs `--force` |
@@ -201,9 +201,9 @@ there.
 | Code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | Something else failed, such as an unsafe name or two items sharing a name |
+| 1 | Something else failed, such as an unsafe name, two items sharing a name, or a keychain dialog that was denied (reason `key_not_read`; from `auth key` it is 3) |
 | 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a missing or unknown profile |
-| 3 | Auth: the profile is not signed in, the sign-in was refused or revoked, the keychain did not answer, or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
+| 3 | Auth: the profile is not signed in, the sign-in was refused or revoked, the keychain refused or did not answer (reason `key_not_read`), the stored sign-in is another Google account's (reason `account_mismatch`), or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
 | 4 | Not found |
 | 5 | Google's API failed, a write did not read back, this process cannot reach the keychain (reason `keychain_unreachable`), or another gdrv held a lock too long. Nothing stored is lost: run it again |
 | 6 | Confirmation required (`rm` or `rmdir` without `--force`) |
@@ -215,7 +215,14 @@ script can act on it: `existing_differs`, `occupied`, `google_document`,
 `shortcut`, `not_empty`, `unsafe_name`, `duplicate_name`,
 `permissions_hidden`, `no_credential`, `keychain_unreachable`,
 `vault_key_unusable` (gdrv's keychain key is lost or damaged: follow the
-`remedy`, which names the commands to run, also from `auth key`).
+`remedy`, which names the commands to run, also from `auth key`),
+`key_not_read` (the keychain did not give the key: nothing is lost, and the
+command works once its dialog is allowed; a denied dialog is exit 1, but 3
+from `auth key`, and any other case is 3, so branch on the reason), and `account_mismatch` (nothing was sent:
+the profile was signed in to another account while the command ran, so run it
+again; or its record and its stored sign-in name different accounts, as after a
+sign-in that was cut off, and each run says this until `gdrv login --profile
+<NAME> --account <EMAIL>`).
 
 ## Other commands
 
