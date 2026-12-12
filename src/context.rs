@@ -117,11 +117,18 @@ mod test_keys {
         }))
     }
 
-    /// `bin`'s vault with its key in the test's file; `None` outside a test.
+    /// `bin`'s vault with its key in the test's file, or in `<bin>-<file>`
+    /// beside it when that is there; `None` outside a test.
     pub fn vault(bin: &str) -> Result<Option<Vault>, CliError> {
         std::env::var_os("GDRV_TEST_KEY_FILE")
             .filter(|v| !v.is_empty())
-            .map(|path| Ok(Vault::new(FileKeys(path.into()), vault::default_dir(bin)?)))
+            .map(|path| {
+                let shared = PathBuf::from(path);
+                let file = shared.file_name().unwrap_or_default().to_string_lossy();
+                let own = shared.with_file_name(format!("{bin}-{file}"));
+                let keys = if own.exists() { own } else { shared };
+                Ok(Vault::new(FileKeys(keys), vault::default_dir(bin)?))
+            })
             .transpose()
     }
 
