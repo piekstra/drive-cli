@@ -3,6 +3,14 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.4.1
+
+- `auth key` on a lost or damaged key (exit 1, reason `vault_key_unusable`)
+  names the commands to run in its remedy, as every other command does. 0.4.0
+  gave general advice there. The document's other fields are unchanged.
+- Built on cli-common v0.55.0. Nothing gdrv stores changes: it has no
+  `profiles rename`, its entries keep their names, and 0.4.0 reads them.
+
 ## 0.4.0
 
 Every command that touches an account now names its profile, and nothing picks

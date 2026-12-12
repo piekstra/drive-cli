@@ -30,11 +30,14 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Auth(AuthCommand::Key(args)) => {
             // The key is the credential of every profile; naming one, checked
             // before the keychain is read, keeps one rule for every command.
-            let name =
-                DriveCli::new(context::BIN, context::VERSION, context::BIN)?.profile(profile)?;
+            let drive = DriveCli::new(context::BIN, context::VERSION, context::BIN)?
+                .with_vault(context::key_vault()?);
+            let name = drive.profile(profile)?;
             let code = context::key_vault()?
                 .check_key(args)?
                 .in_command(&format!("{} auth key --profile {name}", context::BIN))
+                // A lost or damaged key gets the remedy of every command.
+                .map_failure(|e| drive.account(&name).in_commands(e))
                 .emit(json);
             if code != 0 {
                 // The report is the one document; an error would be another.
