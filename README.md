@@ -201,7 +201,7 @@ there.
 | Code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | Something else failed, such as an unsafe name, two items sharing a name, or a keychain dialog that was denied (reason `key_not_read`) |
+| 1 | Something else failed, such as an unsafe name, two items sharing a name, or a keychain dialog that was denied (reason `key_not_read`; from `auth key` it is 3) |
 | 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a missing or unknown profile |
 | 3 | Auth: the profile is not signed in, the sign-in was refused or revoked, the keychain refused or did not answer (reason `key_not_read`), the stored sign-in is another Google account's (reason `account_mismatch`), or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
 | 4 | Not found |
@@ -217,8 +217,8 @@ script can act on it: `existing_differs`, `occupied`, `google_document`,
 `vault_key_unusable` (gdrv's keychain key is lost or damaged: follow the
 `remedy`, which names the commands to run, also from `auth key`),
 `key_not_read` (the keychain did not give the key: nothing is lost, and the
-command works once its dialog is allowed; exit 1 for a denied dialog, exit 3
-otherwise, so branch on the reason), and `account_mismatch` (nothing was sent:
+command works once its dialog is allowed; a denied dialog is exit 1, but 3
+from `auth key`, and any other case is 3, so branch on the reason), and `account_mismatch` (nothing was sent:
 the profile was signed in to another account while the command ran, so run it
 again; or its record and its stored sign-in name different accounts, as after a
 sign-in that was cut off, and each run says this until `gdrv login --profile
