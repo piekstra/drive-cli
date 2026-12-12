@@ -214,9 +214,8 @@ script can act on it: `existing_differs`, `occupied`, `google_document`,
 `not_exportable`, `export_format`, `export_too_large`,
 `shortcut`, `not_empty`, `unsafe_name`, `duplicate_name`,
 `permissions_hidden`, `no_credential`, `keychain_unreachable`,
-`vault_key_unusable` (gdrv's keychain key is lost or damaged: the `remedy` of a
-command that reads the sign-in, such as `gdrv about --profile <NAME>`, names the
-commands to run; `auth key` reports the reason with general advice).
+`vault_key_unusable` (gdrv's keychain key is lost or damaged: follow the
+`remedy`, which names the commands to run, also from `auth key`).
 
 ## Other commands
 

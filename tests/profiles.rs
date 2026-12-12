@@ -313,6 +313,25 @@ fn auth_key_reads_the_key_for_a_configured_profile() {
     assert!(failed["error"]["message"].is_string(), "{failed}");
 }
 
+/// With the key lost, `auth key` names the same commands as every other one.
+#[test]
+fn auth_key_gives_the_remedy_of_the_other_commands_for_a_lost_key() {
+    let e = Env::signed_in();
+    e.write(KEYS, b"{}");
+    let error = |args: &[&str]| {
+        let out = e.run(args);
+        assert_eq!(out.status.code(), Some(1));
+        one_document(&out)["error"].clone()
+    };
+    let key = error(&["auth", "key", "--json", "--profile", PROFILE]);
+    let about = error(&["about", "--json", "--profile", PROFILE]);
+    assert_eq!(key["reason"], "vault_key_unusable");
+    assert_eq!(key["reason"], about["reason"]);
+    assert_eq!(key["remedy"], about["remedy"]);
+    let logout = format!("gdrv logout --profile {PROFILE} --forget");
+    assert!(key["remedy"].as_str().unwrap().contains(&logout), "{key}");
+}
+
 #[test]
 fn two_profiles_never_share_a_sign_in() {
     // Two accounts, each on a server of its own that takes only the token it
