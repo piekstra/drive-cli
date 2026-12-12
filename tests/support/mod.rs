@@ -16,6 +16,11 @@ use pk_cli_drive::google::fake::{FakeDrive, CLIENT_JSON};
 use serde_json::Value;
 
 pub const PROFILE: &str = "home";
+/// Where the binary keeps its profiles, its vault and the test's key, under
+/// [`Env::root`].
+pub const DRIVE_JSON: &str = "config/gdrv/drive.json";
+pub const VAULT: &str = ".config/gdrv/vault";
+pub const KEYS: &str = "keys.json";
 
 static SEQ: AtomicUsize = AtomicUsize::new(0);
 
@@ -60,6 +65,21 @@ impl Env {
         self.fake.as_ref().expect("a fake Drive server")
     }
 
+    /// Record `names` as configured profiles with nothing stored for them, as
+    /// `drive.json` holds one.
+    pub fn configure(&self, names: &[&str]) {
+        let profiles: serde_json::Map<String, Value> = names
+            .iter()
+            .map(|n| (n.to_string(), serde_json::json!({})))
+            .collect();
+        self.write(
+            DRIVE_JSON,
+            serde_json::json!({ "profiles": profiles })
+                .to_string()
+                .as_bytes(),
+        );
+    }
+
     pub fn path(&self, rel: &str) -> PathBuf {
         self.root.join(rel)
     }
@@ -81,7 +101,7 @@ impl Env {
             ),
             (
                 "GDRV_TEST_KEY_FILE".into(),
-                self.root.join("keys.json").display().to_string(),
+                self.root.join(KEYS).display().to_string(),
             ),
         ];
         if let Some(f) = &self.fake {
@@ -136,14 +156,19 @@ impl Env {
         one_document(&out)["error"].clone()
     }
 
-    /// `gdrv login --profile home`, the client JSON on stdin, the fake's
-    /// sign-in page followed to the loopback listener the login waits on.
+    /// [`Env::login_as`] for profile `home`.
     pub fn login(&self, extra: &[&str]) -> Value {
+        self.login_as(PROFILE, extra)
+    }
+
+    /// `gdrv login --profile <profile>`, the client JSON on stdin, the fake's
+    /// sign-in page followed to the loopback listener the login waits on.
+    pub fn login_as(&self, profile: &str, extra: &[&str]) -> Value {
         let mut args = vec![
             "--json",
             "login",
             "--profile",
-            PROFILE,
+            profile,
             "--client-stdin",
             "--no-browser",
             "--wait",

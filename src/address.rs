@@ -29,6 +29,15 @@ impl DriveAddress {
         })
     }
 
+    /// `text` is a `gdrive:` address with nothing where its profile goes
+    /// (`gdrive:`, `gdrive:/root/a`).
+    pub fn names_no_profile(text: &str) -> bool {
+        DriveSpec::is_spec(text)
+            && text
+                .split_once(':')
+                .is_some_and(|(_, rest)| rest.is_empty() || rest.starts_with('/'))
+    }
+
     /// The last part of the path; empty for the folder itself.
     pub fn name(&self) -> &str {
         self.rel.rsplit('/').next().unwrap_or("")
@@ -103,6 +112,21 @@ mod tests {
                 2,
                 "{bad}"
             );
+        }
+    }
+
+    #[test]
+    fn an_address_without_a_profile_is_told_from_other_bad_ones() {
+        for text in ["gdrive:", "gdrive:/", "gdrive:/root/a"] {
+            assert!(DriveAddress::names_no_profile(text), "{text}");
+            assert_eq!(
+                DriveAddress::parse(text).unwrap_err().exit_code(),
+                2,
+                "{text}"
+            );
+        }
+        for text in ["gdrive:home", "gdrive:home/root", "./gdrive:/x", "a.txt"] {
+            assert!(!DriveAddress::names_no_profile(text), "{text}");
         }
     }
 

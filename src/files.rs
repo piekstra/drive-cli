@@ -18,7 +18,7 @@ use crate::cli::{
     CatArgs, CpArgs, HashArgs, LsArgs, MkdirArgs, MvArgs, PermissionsListArgs, RmArgs, RmdirArgs,
     StatArgs,
 };
-use crate::context::{open, BIN};
+use crate::context::{check_configured, list_profiles, open, BIN};
 
 /// What is at a path in a store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,27 +81,49 @@ fn shared(d: &Drive, rel: &str, found: &[ListedItem]) -> CliError {
     .because(reason::DUPLICATE_NAME)
 }
 
+/// An argument that may be in Drive. A `gdrive:` address that leaves its
+/// profile out is told which ones are configured.
+fn location(cli: &DriveCli, text: &str) -> Result<Location, CliError> {
+    Location::parse(text).map_err(|e| {
+        if DriveAddress::names_no_profile(text) {
+            list_profiles(cli, e)
+        } else {
+            e
+        }
+    })
+}
+
 /// An address that must be in Drive.
-fn drive_address(text: &str, command: &str) -> Result<DriveAddress, CliError> {
-    match Location::parse(text)? {
+fn drive_address(cli: &DriveCli, text: &str, command: &str) -> Result<DriveAddress, CliError> {
+    match location(cli, text)? {
         Location::Drive(a) => Ok(a),
-        Location::Local { .. } => Err(CliError::Usage(format!(
-            "`gdrv {command}` works on Drive: `{}` is a local path; write \
-             gdrive:<profile>/<folder id>[/<path>]",
-            text.escape_debug()
-        ))),
+        Location::Local { .. } => Err(list_profiles(
+            cli,
+            CliError::Usage(format!(
+                "`gdrv {command}` works on Drive: `{}` is a local path; write \
+                 gdrive:<profile>/<folder id>[/<path>]",
+                text.escape_debug()
+            )),
+        )),
     }
 }
 
-/// `--profile`, when given, must be the address's.
-pub fn check_profile(given: Option<&str>, address: &DriveAddress) -> Result<(), CliError> {
+/// The address's profile must be configured, and `--profile`, when given,
+/// must name the same one. Every file command checks each of its addresses
+/// first, before any confirmation, keychain read or request.
+fn check_profile(
+    cli: &DriveCli,
+    given: Option<&str>,
+    address: &DriveAddress,
+) -> Result<(), CliError> {
+    let own = address.store.profile();
     match given {
-        Some(p) if p != address.store.profile().as_str() => Err(CliError::Usage(format!(
-            "--profile {p} names another profile than the address's ({}); a file command takes \
-             its profile from the address",
-            address.store.profile()
+        Some(p) if p != own.as_str() => Err(CliError::Usage(format!(
+            "--profile {} names another profile than the address's ({own}); a file command \
+             takes its profile from the address",
+            p.escape_debug()
         ))),
-        _ => Ok(()),
+        _ => check_configured(cli, own),
     }
 }
 
@@ -174,8 +196,8 @@ pub fn ls(
     args: &LsArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "ls")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "ls")?;
+    check_profile(cli, profile, &a)?;
     let d = open(cli, &a.store, args.listing.listing())?;
     let items = list(&d, &a, args.recursive).map_err(|e| explained(e, &args.address))?;
     let payload = json!({
@@ -280,8 +302,8 @@ pub fn stat(
     args: &StatArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "stat")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "stat")?;
+    check_profile(cli, profile, &a)?;
     let d = open(cli, &a.store, Listing::Whole)?;
     let item = d
         .details(&a.rel)
@@ -369,8 +391,8 @@ pub fn permissions_list(
     args: &PermissionsListArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "permissions list")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "permissions list")?;
+    check_profile(cli, profile, &a)?;
     let d = open(cli, &a.store, Listing::Whole)?;
     let sharing = d
         .permissions(&a.rel)
@@ -423,8 +445,8 @@ pub fn cat(
     json: bool,
     quiet: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "cat")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "cat")?;
+    check_profile(cli, profile, &a)?;
     if let Some(format) = args.export {
         let d = open(cli, &a.store, Listing::Whole)?;
         let x = exported(&d, &a, format, &args.address)?;
@@ -685,22 +707,25 @@ pub fn cp(
     json: bool,
     quiet: bool,
 ) -> Result<(), CliError> {
-    let from = Location::parse(&args.source)?;
-    let to = Location::parse(&args.destination)?;
+    let from = location(cli, &args.source)?;
+    let to = location(cli, &args.destination)?;
+    for side in [&from, &to] {
+        if let Location::Drive(a) = side {
+            check_profile(cli, profile, a)?;
+        }
+    }
     if let Some(format) = args.export {
-        return cp_exported(cli, profile, args, format, from, to, json, quiet);
+        return cp_exported(cli, args, format, from, to, json, quiet);
     }
     let (direction, source, destination, done) =
         match (from, to) {
             (Location::Local { path, .. }, Location::Drive(a)) => {
-                check_profile(profile, &a)?;
                 let d = with_transfers(open(cli, &a.store, Listing::Whole)?, args.transfers);
                 let (target, done) = upload(&d, &path, &a, args.force)
                     .map_err(|e| explained(force_remedy(e, args.force, true), &args.destination))?;
                 ("upload", path.display().to_string(), target, done)
             }
             (Location::Drive(a), Location::Local { path, into }) => {
-                check_profile(profile, &a)?;
                 let d = with_transfers(open(cli, &a.store, Listing::Whole)?, args.transfers);
                 let (target, done) = download(&d, &a, &path, into, args.force)
                     .map_err(|e| explained(force_remedy(e, args.force, false), &args.source))?;
@@ -712,9 +737,13 @@ pub fn cp(
                     .into(),
             )),
             (Location::Local { .. }, Location::Local { .. }) => {
-                return Err(CliError::Usage(
-                    "one side of a copy is a Drive address: gdrive:<profile>/<folder id>[/<path>]"
-                        .into(),
+                return Err(list_profiles(
+                    cli,
+                    CliError::Usage(
+                        "one side of a copy is a Drive address: \
+                         gdrive:<profile>/<folder id>[/<path>]"
+                            .into(),
+                    ),
                 ))
             }
         };
@@ -759,7 +788,6 @@ pub fn cp(
 #[allow(clippy::too_many_arguments)]
 fn cp_exported(
     cli: &DriveCli,
-    profile: Option<&str>,
     args: &CpArgs,
     format: ExportFormat,
     from: Location,
@@ -775,7 +803,6 @@ fn cp_exported(
                 .into(),
         ));
     };
-    check_profile(profile, &a)?;
     let d = open(cli, &a.store, Listing::Whole)?;
     let (destination, done, x) =
         download_exported(&d, &a, &path, into, args.force, format, &args.source)
@@ -1111,9 +1138,11 @@ pub fn mv(
     args: &MvArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let from = drive_address(&args.source, "mv")?;
-    let to = drive_address(&args.destination, "mv")?;
-    check_profile(profile, &from)?;
+    let from = drive_address(cli, &args.source, "mv")?;
+    let to = drive_address(cli, &args.destination, "mv")?;
+    for a in [&from, &to] {
+        check_profile(cli, profile, a)?;
+    }
     if from.store != to.store {
         return Err(CliError::Usage(format!(
             "gdrv mv moves within one folder id's tree, and {} and {} are two; copy the file \
@@ -1255,10 +1284,10 @@ pub fn rm(
     let addresses = args
         .addresses
         .iter()
-        .map(|t| drive_address(t, "rm"))
+        .map(|t| drive_address(cli, t, "rm"))
         .collect::<Result<Vec<_>, _>>()?;
     for a in &addresses {
-        check_profile(profile, a)?;
+        check_profile(cli, profile, a)?;
         if a.rel.is_empty() && a.store.folder() == "root" {
             return Err(CliError::Usage(
                 "root is My Drive, a folder; gdrv rm moves files to the trash, never a folder"
@@ -1267,7 +1296,7 @@ pub fn rm(
         }
     }
     // Before any keychain read or request: a script that forgot --force
-    // gets exit 6 having touched nothing.
+    // gets exit 6 having touched nothing. An unknown profile is exit 2 first.
     confirm::require_confirmable(
         args.force,
         interactive,
@@ -1362,10 +1391,10 @@ pub fn rmdir(
     let addresses = args
         .addresses
         .iter()
-        .map(|t| drive_address(t, "rmdir"))
+        .map(|t| drive_address(cli, t, "rmdir"))
         .collect::<Result<Vec<_>, _>>()?;
     for a in &addresses {
-        check_profile(profile, a)?;
+        check_profile(cli, profile, a)?;
         if a.rel.is_empty() {
             return Err(CliError::Usage(
                 "name a folder under the folder id; gdrv rmdir never trashes the address's own \
@@ -1445,14 +1474,14 @@ pub fn mkdir(
     args: &MkdirArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "mkdir")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "mkdir")?;
+    check_profile(cli, profile, &a)?;
     if a.rel.is_empty() {
-        return Err(CliError::Usage(
-            "name the folder to make under the folder id; `gdrv folder create <NAME>` makes one \
-             at the top of My Drive"
-                .into(),
-        ));
+        return Err(CliError::Usage(format!(
+            "name the folder to make under the folder id; `gdrv folder create <NAME> --profile \
+             {}` makes one at the top of My Drive",
+            a.store.profile()
+        )));
     }
     let d = open(cli, &a.store, Listing::Whole)?;
     let existed = match item(&d, &a.rel).map_err(|e| explained(e, &args.address))? {
@@ -1493,8 +1522,8 @@ pub fn md5sum(
     args: &HashArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "md5sum")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "md5sum")?;
+    check_profile(cli, profile, &a)?;
     let d = open(cli, &a.store, args.listing.listing())?;
     let items = hashes(&d, &a).map_err(|e| explained(e, &args.address))?;
     let payload = json!({
@@ -1556,8 +1585,8 @@ pub fn duplicates(
     args: &HashArgs,
     json: bool,
 ) -> Result<(), CliError> {
-    let a = drive_address(&args.address, "duplicates")?;
-    check_profile(profile, &a)?;
+    let a = drive_address(cli, &args.address, "duplicates")?;
+    check_profile(cli, profile, &a)?;
     let d = open(cli, &a.store, args.listing.listing())?;
     match item(&d, &a.rel)? {
         Item::Folder => {}

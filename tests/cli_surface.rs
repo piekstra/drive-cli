@@ -185,14 +185,28 @@ fn a_profile_flag_that_is_not_the_addresss_is_refused() {
 #[test]
 fn rm_without_force_and_without_a_terminal_is_exit_6_before_anything_is_read() {
     let e = Env::offline();
-    // No profile is configured: had rm read anything first, it would be
-    // exit 2 naming the sign-in.
+    // The profile is configured and not signed in: had rm read the vault
+    // first, it would be exit 2 naming the sign-in.
+    e.configure(&["home"]);
     let err = e.fails(6, &["rm", "gdrive:home/root/a.txt"]);
     assert_eq!(err["code"], "confirmation_required", "{err}");
     let out = e.run(&["rm", "gdrive:home/root/a.txt"]);
     assert_eq!(out.status.code(), Some(6));
     let err = e.fails(6, &["rmdir", "gdrive:home/root/empty"]);
     assert_eq!(err["code"], "confirmation_required", "{err}");
+    // A profile that is not configured is exit 2, whether or not --force is
+    // there.
+    for c in ["rm", "rmdir"] {
+        let err = e.fails(2, &[c, "gdrive:work/root/a"]);
+        assert_eq!(err["reason"], "no_credential", "{err}");
+        assert!(
+            err["message"]
+                .as_str()
+                .unwrap()
+                .contains("configured: home"),
+            "{err}"
+        );
+    }
 }
 
 #[test]

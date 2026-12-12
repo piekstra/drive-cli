@@ -26,11 +26,12 @@ cargo run -- ls --help
 | `src/lib.rs` | `run`: one command to its module |
 | `src/cli.rs` | The clap tree, and the help that names each command's listing |
 | `src/address.rs` | `gdrive:<profile>/<folder id>[/<path>]` and local paths |
-| `src/context.rs` | The `DriveCli` (vault, bounded keychain wait), opening a store, and the debug-only test key file |
+| `src/context.rs` | The `DriveCli` (vault, bounded keychain wait), the check that an address's profile is configured, opening a store, and the debug-only test key file |
 | `src/files.rs` | ls, stat, permissions, cat, cp, mv, rm, rmdir, mkdir, md5sum, duplicates |
 | `src/standard.rs` | config, self-update, completions, info |
 | `tests/cli_surface.rs` | Offline: every help, usage errors, exit codes, the JSON error document |
 | `tests/flow.rs` | Every command through the binary against the fake Drive server |
+| `tests/profiles.rs` | How each command names its profile, two profiles side by side, and the files gdrv 0.3.1 wrote (`tests/fixtures/gdrv-0.3.1`) |
 | `tests/no_personal_data.rs` | Tracked files carry no personal data |
 | `docs/drive.md` | How gdrv maps onto Drive, and the traps |
 
@@ -46,9 +47,15 @@ cargo run -- ls --help
 - **No personal data in the repo:** code, fixtures, docs, commits, PRs and
   issues. Use synthetic values (`person@example.test`, `1Synthetic_folder`).
   `tests/no_personal_data.rs` scans tracked files for the shapes.
-- **Validate before reading.** A bad address, a `--profile` that is not the
-  address's, and `rm` without `--force` off a terminal all fail before any
-  keychain read or request.
+- **Every command that touches an account names its profile**, by `--profile`
+  or by its address. There is no default, no environment variable, and a lone
+  profile is never picked. A missing or unknown name is exit 2 listing the
+  configured ones. `tests/profiles.rs` walks the command tree: a new command
+  fails there until `COMMANDS` says how it names its profile, or that it
+  touches no account.
+- **Validate before reading.** A bad address, a profile that is missing or not
+  configured, a `--profile` that is not the address's, and `rm` without
+  `--force` off a terminal all fail before any keychain read or request.
 - **Every write reads back.** Report success only after Drive or the disk
   shows the result.
 - **One JSON document per run**, tagged `<name>/v1`. A change a reader would

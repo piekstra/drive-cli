@@ -21,9 +21,10 @@ pub struct Cli {
     #[command(flatten)]
     pub common: CommonArgs,
 
-    /// The Drive profile that login, status, logout, about, client, folder
-    /// and profiles act on: one Google account (env GDRV_DRIVE_PROFILE).
-    /// There is no default. File commands take the profile from their
+    /// The Drive profile (one Google account) that login, status, logout,
+    /// auth, about, client and folder act on. They require it: there is no
+    /// default, no environment variable, and a lone profile is never picked.
+    /// `profiles list` names them. File commands take the profile from their
     /// address; one given here must match it.
     #[arg(long, value_name = "NAME", global = true)]
     pub profile: Option<String>,

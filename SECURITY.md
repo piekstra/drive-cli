@@ -15,7 +15,7 @@ client secrets or the contents of your files.
 | The OAuth client (id and secret) | Vault entry `drive/<profile>/client`: a sealed, owner-only file under `~/.config/gdrv/vault/` |
 | The tokens (access and refresh) | Vault entry `drive/<profile>/token`, sealed the same way |
 | The vault's key | One keychain item: service `piekstra.gdrv`, account `vault-key` |
-| Profiles: each one's name, the OAuth client's id (not its secret) and, once signed in, its account | `~/.config/gdrv/drive.json`, owner-only, nothing secret |
+| Profiles: each one's name, the OAuth client's id (not its secret) and, once signed in, its account | `~/.config/gdrv/drive.json`, owner-only, nothing secret. `drive.json.lock` beside it is empty |
 
 The client and the tokens never appear in argv, in logs, in output or in an
 unsealed file. `client import` and `login` read the client JSON from a file
@@ -27,6 +27,23 @@ it may read the vault's key. Choose "Always Allow" for that binary. With no
 terminal on stdin (a script, an agent), a read waits at most 60 seconds
 (`GDRV_KEYCHAIN_WAIT` changes this) and then fails with exit 3 naming the
 dialog. So a run nobody is watching ends; it does not hang.
+
+A process that outlived its login session, or whose `HOME` is not its user's,
+finds no keychain item even though the items are there. gdrv then fails with
+exit 5 (reason `keychain_unreachable`) and removes nothing.
+
+## Which account a command acts on
+
+Every command that touches an account names its profile, by `--profile <NAME>`
+or in its address. No default, environment variable or setting picks one, and a
+lone profile is not picked either, so a command never acts on an account its
+caller did not name. Each profile has its own client and tokens, and a request
+is sent with the tokens of the profile named. One key in the keychain seals
+every profile's entries: the grant macOS asks for covers them all.
+
+`logout --forget` and `profiles remove` delete the profile's entries and its
+record. They leave the vault's key item in the keychain, which protects nothing
+once the vault is empty.
 
 ## Tokens and revoking
 
