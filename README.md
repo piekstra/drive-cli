@@ -213,7 +213,9 @@ With `--json`, an error is one document on stdout:
 script can act on it: `existing_differs`, `occupied`, `google_document`,
 `not_exportable`, `export_format`, `export_too_large`,
 `shortcut`, `not_empty`, `unsafe_name`, `duplicate_name`,
-`permissions_hidden`, `no_credential`, `keychain_unreachable`.
+`permissions_hidden`, `no_credential`, `keychain_unreachable`,
+`vault_key_unusable` (gdrv's keychain key is lost or damaged: follow the
+`remedy`).
 
 ## Other commands
 
