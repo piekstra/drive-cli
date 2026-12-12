@@ -33,7 +33,8 @@ that ran `auth key` without a profile.
   `HOME` is not its user's) is exit 5, reason `keychain_unreachable`, and
   removes nothing. It was reported as a lost key.
 - A key that is lost or damaged is still exit 1, code `keychain`, now with
-  reason `vault_key_unusable` and a remedy that names the commands to run.
+  reason `vault_key_unusable`. A command that reads the sign-in names the
+  commands to run in its remedy; `auth key` gives general advice.
 - Two runs that change `drive.json` at once both land: it is changed under a
   lock, `~/.config/gdrv/drive.json.lock`. A run that waits 10 seconds for it is
   exit 5.
