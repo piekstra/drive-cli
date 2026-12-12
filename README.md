@@ -52,7 +52,7 @@ in with `--client-stdin` to keep it off disk entirely.
 |---|---|
 | `login --profile <NAME>` | Sign a profile in to one Google account. `--scope file` asks for `drive.file` instead of full Drive; `--account <EMAIL>` refuses a sign-in to any other account |
 | `status --profile <NAME>` | Whether the profile is signed in, and as whom. `--local` reads no keychain |
-| `logout --profile <NAME>` | Remove the profile's sign-in from this machine. `--revoke` also revokes the grant at Google, `--forget` removes the profile too |
+| `logout --profile <NAME>` | Remove the profile's sign-in from this machine. `--revoke` then revokes the grant at Google: if that fails it is exit 1, and the error names the page to remove access on, since a second run has nothing left to revoke. `--forget` removes the profile too, and the key in the keychain once no profile is left |
 | `client import --profile <NAME>` | Store a client for a profile without signing in: `--file`, `--stdin`, `--from-profile <NAME>` to copy another profile's, or `--from-cli <CLI> --cli-profile <NAME>` to copy one from another family CLI's Drive profile |
 | `profiles list` | The profiles on this machine. Needs no profile and reads no keychain |
 | `profiles remove <NAME>` | Remove a profile: its sign-in, its OAuth client and its record. Asks first, or needs `--force` |
@@ -78,6 +78,9 @@ not picked either.
 
 A missing or unknown profile is exit 2, before any keychain read or request,
 and the error lists the configured names.
+
+A `login` or `client import` stores nothing when another command removed the
+profile, or changed its record, while it waited for you.
 
 `login` and `client import` add a profile, so there is no `profiles add`. A
 profile cannot be renamed. To use another name, sign in under it and remove the
@@ -200,7 +203,7 @@ there.
 | 0 | Done |
 | 1 | Something else failed, such as an unsafe name or two items sharing a name |
 | 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a missing or unknown profile |
-| 3 | Auth: the sign-in was refused or revoked, the keychain did not answer, or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
+| 3 | Auth: the profile is not signed in, the sign-in was refused or revoked, the keychain did not answer, or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
 | 4 | Not found |
 | 5 | Google's API failed, a write did not read back, this process cannot reach the keychain (reason `keychain_unreachable`), or another gdrv held a lock too long. Nothing stored is lost: run it again |
 | 6 | Confirmation required (`rm` or `rmdir` without `--force`) |

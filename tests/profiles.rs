@@ -62,7 +62,11 @@ const COMMANDS: &[(&str, Names)] = &[
             &["--export", "txt", "{}", "./out"],
         ]),
     ),
-    ("mv", Names::Address(&[&["{}", "{}"]])),
+    // Its destination alone too: a source that is fine must not hide it.
+    (
+        "mv",
+        Names::Address(&[&["{}", "{}"], &["gdrive:owner1/root/a", "{}"]]),
+    ),
     ("rm", Names::Address(&[&["{}"], &["--force", "{}"]])),
     ("rmdir", Names::Address(&[&["{}"], &["--force", "{}"]])),
     ("mkdir", Names::Address(&[&["{}"]])),
@@ -147,7 +151,7 @@ fn refused(e: &Env, names: &[&str], args: &[String]) {
     assert_eq!(err["code"], "usage", "gdrv {args:?}: {err}");
     let message = err["message"].as_str().unwrap();
     assert!(
-        message.contains(&format!(": {}", names.join(", "))),
+        message.contains(&format!("configured: {}", names.join(", "))),
         "gdrv {args:?} does not list {names:?}: {err}"
     );
     // The family's `profiles add` and `adopt` are not gdrv commands.
@@ -182,8 +186,14 @@ fn a_missing_or_unknown_profile_is_exit_2_listing_the_names_before_any_read() {
                 }
                 let (code, err) = with_old_variable(&e, &call(extra, &[]));
                 assert_eq!(code, Some(2), "gdrv {command}: {err}");
+                let message = err["message"].as_str().unwrap();
                 assert!(
-                    err["message"].as_str().unwrap().contains(OLD_VARIABLE),
+                    message.contains(&format!("configured: {}", names.join(", "))),
+                    "gdrv {command}: {err}"
+                );
+                // `profiles remove` asks for its argument instead.
+                assert!(
+                    message.contains(OLD_VARIABLE) || matches!(how, Names::Argument),
                     "gdrv {command}: {err}"
                 );
             };
@@ -381,6 +391,32 @@ fn a_client_from_another_cli_needs_its_profile_named() {
     assert_eq!(done["profile"], "work");
     assert_eq!(done["cli_profile"], "home");
     assert!(!done.to_string().contains("GOCSPX"));
+
+    // Its key is waited for as long as gdrv's own. A key file nobody writes
+    // to stands in for a dialog nobody answers.
+    #[cfg(unix)]
+    {
+        std::fs::remove_file(e.path(KEYS)).unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(e.path(KEYS))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let out = e
+            .cmd()
+            .env("GDRV_KEYCHAIN_WAIT", "1")
+            .arg("--json")
+            .args(&named)
+            .timeout(std::time::Duration::from_secs(30))
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(3));
+        let err = one_document(&out)["error"].clone();
+        assert!(
+            err["message"].as_str().unwrap().contains("othercli"),
+            "{err}"
+        );
+    }
 }
 
 #[test]
@@ -411,6 +447,14 @@ fn profiles_are_made_listed_and_removed() {
     assert_eq!(names(&e), ["home"]);
     // The other profile's sign-in is untouched.
     e.ok(&["about", "--profile", "home"]);
+    // The key goes with the last of them.
+    let has_key = || {
+        let keys = std::fs::read_to_string(e.path(KEYS)).unwrap();
+        keys.contains("vault-key")
+    };
+    assert!(has_key());
+    e.ok(&["logout", "--profile", "home", "--forget"]);
+    assert!(!has_key());
 }
 
 /// What gdrv 0.3.1 wrote (tests/fixtures/gdrv-0.3.1) is read as it is: no new

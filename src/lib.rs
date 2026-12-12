@@ -11,7 +11,7 @@ pub mod files;
 pub mod standard;
 
 use pk_cli_core::CliError;
-use pk_cli_drive::google::{DriveCli, DriveCommand, ProfilesCommand};
+use pk_cli_drive::google::{DriveCli, DriveCommand};
 
 use cli::{AuthCommand, Cli, Command, PermissionsCommand};
 use context::drive_cli;
@@ -23,14 +23,6 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
     let drive =
         |command: &DriveCommand| drive_cli()?.run(command, profile, json, cli.common.interactive());
     match &cli.command {
-        // With no name at all, the error every other command gives: it lists
-        // the configured profiles.
-        Command::Drive(
-            command @ DriveCommand::Profiles(ProfilesCommand::Remove { name: None, .. }),
-        ) => {
-            drive_cli()?.profile(profile)?;
-            drive(command)
-        }
         Command::Drive(command) => drive(command),
         Command::Auth(AuthCommand::Login(args)) => drive(&DriveCommand::Login(args.clone())),
         Command::Auth(AuthCommand::Status(args)) => drive(&DriveCommand::Status(args.clone())),
@@ -38,8 +30,12 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Auth(AuthCommand::Key(args)) => {
             // The key is the credential of every profile; naming one, checked
             // before the keychain is read, keeps one rule for every command.
-            DriveCli::new(context::BIN, context::VERSION, context::BIN)?.profile(profile)?;
-            let code = context::key_vault()?.check_key(args)?.emit(json);
+            let name =
+                DriveCli::new(context::BIN, context::VERSION, context::BIN)?.profile(profile)?;
+            let code = context::key_vault()?
+                .check_key(args)?
+                .in_command(&format!("{} auth key --profile {name}", context::BIN))
+                .emit(json);
             if code != 0 {
                 // The report is the one document; an error would be another.
                 std::process::exit(code);

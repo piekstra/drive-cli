@@ -42,8 +42,8 @@ is sent with the tokens of the profile named. One key in the keychain seals
 every profile's entries: the grant macOS asks for covers them all.
 
 `logout --forget` and `profiles remove` delete the profile's entries and its
-record. They leave the vault's key item in the keychain, which protects nothing
-once the vault is empty.
+record, and the vault's key item in the keychain once the vault holds no entry.
+While another profile has one, the key stays.
 
 ## Tokens and revoking
 
@@ -56,7 +56,9 @@ once the vault is empty.
   token off the machine.
 - **`logout`** removes the tokens from this machine. Google still holds the
   grant.
-- **`logout --revoke`** also revokes the grant at Google. That ends every
+- **`logout --revoke`** then revokes the grant at Google. The tokens are deleted
+  here first, so a failed revocation cannot be repeated: the error names the
+  account and Google's page to remove the app's access. A revocation ends every
   sign-in of the account through any OAuth client of the same Cloud project:
   another CLI's, a web app's, on every machine.
 - **A refused refresh** is exit 3, with `gdrv login --profile <NAME>` as the

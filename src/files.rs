@@ -18,7 +18,7 @@ use crate::cli::{
     CatArgs, CpArgs, HashArgs, LsArgs, MkdirArgs, MvArgs, PermissionsListArgs, RmArgs, RmdirArgs,
     StatArgs,
 };
-use crate::context::{check_configured, list_profiles, open, BIN};
+use crate::context::{list_profiles, open, BIN};
 
 /// What is at a path in a store.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,7 +123,7 @@ fn check_profile(
              takes its profile from the address",
             p.escape_debug()
         ))),
-        _ => check_configured(cli, own),
+        _ => cli.require_configured(own),
     }
 }
 

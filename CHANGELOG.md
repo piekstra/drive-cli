@@ -16,14 +16,16 @@ that ran `auth key` without a profile.
   before, and ignore it.
 - **Breaking: `auth key` requires `--profile <NAME>`**, which must be
   configured: exit 2 otherwise, before the keychain is read. Its `auth-key/v1`
-  document is unchanged.
+  document is unchanged, except that the remedy for a needed dialog names the
+  full command.
 - An address on a profile that is not configured, or with none, is exit 2
   listing the configured profiles. `rm` and `rmdir` check this before they ask
   for confirmation, so without `--force` an unknown profile is exit 2 where it
   was exit 6. The reason is still `no_credential`.
 - `client import --from-cli <CLI> --cli-profile <NAME>` copies the OAuth client
   another family CLI's Drive profile holds. The profile is always named. macOS
-  may ask once to let gdrv read that CLI's key.
+  may ask once to let gdrv read that CLI's key; a run with no terminal waits
+  for the answer as long as it waits for gdrv's own (`GDRV_KEYCHAIN_WAIT`).
 - `login` on a profile with no client names the profiles it can copy one from,
   and at a terminal offers the client when there is only one. A sign-in to
   another account than the profile's names the command that moves the profile.
@@ -33,8 +35,15 @@ that ran `auth key` without a profile.
 - Two runs that change `drive.json` at once both land: it is changed under a
   lock, `~/.config/gdrv/drive.json.lock`. A run that waits 10 seconds for it is
   exit 5.
+- `logout --forget` and `profiles remove` delete gdrv's key from the keychain
+  once no profile has anything stored. It used to stay.
+- `logout --revoke` deletes the sign-in here before it revokes the grant. If the
+  revocation fails it is exit 1, and the error names the page to remove access
+  on. It used to keep the sign-in.
+- `login` stores nothing when another command removed the profile, or changed
+  its record, while the browser was open.
 - Profiles still cannot be renamed. The README has the steps to change a name.
-- Built on cli-common v0.51.0.
+- Built on cli-common v0.52.0.
 
 **Upgrading.** No new login: the profiles, the vault entries and the keychain
 item keep their names and are read as 0.3 wrote them. Pass `--profile <NAME>`

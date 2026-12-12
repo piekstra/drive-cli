@@ -5,8 +5,7 @@ use std::io::IsTerminal;
 use std::time::Duration;
 
 use pk_cli_auth::vault::Vault;
-use pk_cli_config::profile::ProfileName;
-use pk_cli_core::{CliError, Reason};
+use pk_cli_core::CliError;
 use pk_cli_drive::google::{Drive, DriveCli, DriveSpec, Listing, Scope};
 
 pub const BIN: &str = "gdrv";
@@ -26,13 +25,18 @@ pub const UNATTENDED_KEY_WAIT: Duration = Duration::from_secs(60);
 /// before it may read the vault's key. At a terminal the read waits for the
 /// answer. Without one, nobody may be there to answer, so the read waits at
 /// most [`key_wait`] and then fails with exit 3 naming the dialog; the
-/// dialog stays open, and an "Always Allow" lets the next run through.
+/// dialog stays open, and an "Always Allow" lets the next run through. The
+/// same bound holds for the key of the other CLI `client import --from-cli`
+/// reads.
 pub fn drive_cli() -> Result<DriveCli, CliError> {
     let wait = key_wait(
         std::env::var("GDRV_KEYCHAIN_WAIT").ok().as_deref(),
         std::io::stdin().is_terminal(),
     )?;
-    let vault = DriveCli::default_vault(BIN)?;
+    let vault = match test_keys::vault(BIN)? {
+        Some(vault) => vault,
+        None => DriveCli::default_vault(BIN)?,
+    };
     let vault = match wait {
         Some(wait) => vault.bound_key_reads(wait),
         None => vault,
@@ -69,44 +73,16 @@ pub fn key_vault() -> Result<Vault, CliError> {
     }
 }
 
-/// The configured profiles' names, or `none`.
-fn configured_names(cli: &DriveCli) -> Result<String, CliError> {
-    let profiles = cli.profiles().load()?;
-    let names: Vec<&str> = profiles.names().map(ProfileName::as_str).collect();
-    Ok(if names.is_empty() {
-        "none".into()
-    } else {
-        names.join(", ")
-    })
-}
-
 /// `e` with the configured profiles named: for a file command whose address
 /// names no profile.
 pub fn list_profiles(cli: &DriveCli, e: CliError) -> CliError {
-    match configured_names(cli) {
+    match cli.configured_names() {
         Ok(names) => CliError::Usage(format!(
-            "{}; there is no default profile; configured: {names}",
+            "{}; there is no default profile; {names}",
             e.message()
         )),
         Err(_) => e,
     }
-}
-
-/// An address's profile must be configured: exit 2 naming the configured
-/// ones otherwise. Reads `drive.json` and nothing else.
-pub fn check_configured(cli: &DriveCli, name: &ProfileName) -> Result<(), CliError> {
-    if cli.profiles().get(name)?.is_some() {
-        return Ok(());
-    }
-    Err(CliError::Usage(format!(
-        "Drive profile `{name}` is not configured on this machine; configured: {}",
-        configured_names(cli)?
-    ))
-    .because(Reason::NoCredential)
-    .with_remedy(format!(
-        "name a configured profile in the address, or sign this one in with `{BIN} login \
-         --profile {name}`"
-    )))
 }
 
 /// A store at the folder `store` names, listing as `listing` says.
@@ -129,13 +105,13 @@ mod test_keys {
     use pk_cli_drive::google::{DriveCli, OtherCli, ProfileStore};
     use pk_cli_secrets::{QuietRead, Secret};
 
-    /// gdrv's vault, and another CLI's that `client import --from-cli`
-    /// opens, both on the test's key file.
+    /// Open another CLI's vault, for `client import --from-cli`, on the
+    /// test's key file too.
     pub fn apply(cli: DriveCli) -> Result<DriveCli, CliError> {
-        let Some(own) = vault(super::BIN)? else {
+        if vault(super::BIN)?.is_none() {
             return Ok(cli);
-        };
-        Ok(cli.with_vault(own).with_other_cli(|bin| {
+        }
+        Ok(cli.with_other_cli(|bin| {
             let vault = vault(bin)?.expect("the test key file was set above");
             Ok(OtherCli::new(vault, ProfileStore::for_binary(bin)?))
         }))

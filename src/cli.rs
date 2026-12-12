@@ -24,8 +24,9 @@ pub struct Cli {
     /// The Drive profile (one Google account) that login, status, logout,
     /// auth, about, client and folder act on. They require it: there is no
     /// default, no environment variable, and a lone profile is never picked.
-    /// `profiles list` names them. File commands take the profile from their
-    /// address; one given here must match it.
+    /// `profiles list` names them. `profiles remove` also takes it in place
+    /// of NAME. File commands take the profile from their address; one given
+    /// here must match it.
     #[arg(long, value_name = "NAME", global = true)]
     pub profile: Option<String>,
 
