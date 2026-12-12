@@ -15,7 +15,7 @@ client secrets or the contents of your files.
 | The OAuth client (id and secret) | Vault entry `drive/<profile>/client`: a sealed, owner-only file under `~/.config/gdrv/vault/` |
 | The tokens (access and refresh) | Vault entry `drive/<profile>/token`, sealed the same way |
 | The vault's key | One keychain item: service `piekstra.gdrv`, account `vault-key` |
-| Profiles: each one's name, the OAuth client's id (not its secret) and, once signed in, its account | `~/.config/gdrv/drive.json`, owner-only, nothing secret |
+| Profiles: each one's name, the OAuth client's id (not its secret) and, once signed in, its account | `~/.config/gdrv/drive.json`, owner-only, nothing secret. `drive.json.lock` beside it is empty |
 
 The client and the tokens never appear in argv, in logs, in output or in an
 unsealed file. `client import` and `login` read the client JSON from a file
@@ -28,6 +28,23 @@ terminal on stdin (a script, an agent), a read waits at most 60 seconds
 (`GDRV_KEYCHAIN_WAIT` changes this) and then fails with exit 3 naming the
 dialog. So a run nobody is watching ends; it does not hang.
 
+A process that outlived its login session, or whose `HOME` is not its user's,
+finds no keychain item even though the items are there. gdrv then fails with
+exit 5 (reason `keychain_unreachable`) and removes nothing.
+
+## Which account a command acts on
+
+Every command that touches an account names its profile, by `--profile <NAME>`
+or in its address. No default, environment variable or setting picks one, and a
+lone profile is not picked either, so a command never acts on an account its
+caller did not name. Each profile has its own client and tokens, and a request
+is sent with the tokens of the profile named. One key in the keychain seals
+every profile's entries: the grant macOS asks for covers them all.
+
+`logout --forget` and `profiles remove` delete the profile's entries and its
+record, and the vault's key item in the keychain once the vault holds no entry.
+While another profile has one, the key stays.
+
 ## Tokens and revoking
 
 - **The refresh lock.** Tokens are renewed under gdrv's refresh lock, so two
@@ -39,7 +56,9 @@ dialog. So a run nobody is watching ends; it does not hang.
   token off the machine.
 - **`logout`** removes the tokens from this machine. Google still holds the
   grant.
-- **`logout --revoke`** also revokes the grant at Google. That ends every
+- **`logout --revoke`** then revokes the grant at Google. The tokens are deleted
+  here first, so a failed revocation cannot be repeated: the error names the
+  account and Google's page to remove the app's access. A revocation ends every
   sign-in of the account through any OAuth client of the same Cloud project:
   another CLI's, a web app's, on every machine.
 - **A refused refresh** is exit 3, with `gdrv login --profile <NAME>` as the

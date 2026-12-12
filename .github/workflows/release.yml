@@ -109,6 +109,10 @@ jobs:
           run --version
           run info --json > /dev/null
           run ls --help > /dev/null
+          code=0; run --json rm --force gdrive:smoke/root/x.txt < /dev/null > /dev/null 2>&1 || code=$?
+          [ "$code" = 2 ] || { echo "::error::rm on an unknown profile exited $code, not 2"; exit 1; }
+          mkdir -p "$home/config/gdrv"
+          echo '{"profiles": {"smoke": {}}}' > "$home/config/gdrv/drive.json"
           code=0; run --json rm gdrive:smoke/root/x.txt < /dev/null > /dev/null 2>&1 || code=$?
           [ "$code" = 6 ] || { echo "::error::rm without --force exited $code, not 6"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

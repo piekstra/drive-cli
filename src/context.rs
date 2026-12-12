@@ -4,6 +4,7 @@
 use std::io::IsTerminal;
 use std::time::Duration;
 
+use pk_cli_auth::vault::Vault;
 use pk_cli_core::CliError;
 use pk_cli_drive::google::{Drive, DriveCli, DriveSpec, Listing, Scope};
 
@@ -24,13 +25,18 @@ pub const UNATTENDED_KEY_WAIT: Duration = Duration::from_secs(60);
 /// before it may read the vault's key. At a terminal the read waits for the
 /// answer. Without one, nobody may be there to answer, so the read waits at
 /// most [`key_wait`] and then fails with exit 3 naming the dialog; the
-/// dialog stays open, and an "Always Allow" lets the next run through.
+/// dialog stays open, and an "Always Allow" lets the next run through. The
+/// same bound holds for the key of the other CLI `client import --from-cli`
+/// reads.
 pub fn drive_cli() -> Result<DriveCli, CliError> {
     let wait = key_wait(
         std::env::var("GDRV_KEYCHAIN_WAIT").ok().as_deref(),
         std::io::stdin().is_terminal(),
     )?;
-    let vault = DriveCli::default_vault(BIN)?;
+    let vault = match test_keys::vault(BIN)? {
+        Some(vault) => vault,
+        None => DriveCli::default_vault(BIN)?,
+    };
     let vault = match wait {
         Some(wait) => vault.bound_key_reads(wait),
         None => vault,
@@ -58,6 +64,27 @@ pub fn key_wait(setting: Option<&str>, terminal: bool) -> Result<Option<Duration
     }
 }
 
+/// The vault `auth key` reads the key of: gdrv's own, its reads bounded only
+/// by the command's `--wait`.
+pub fn key_vault() -> Result<Vault, CliError> {
+    match test_keys::vault(BIN)? {
+        Some(vault) => Ok(vault),
+        None => DriveCli::default_vault(BIN),
+    }
+}
+
+/// `e` with the configured profiles named: for a file command whose address
+/// names no profile.
+pub fn list_profiles(cli: &DriveCli, e: CliError) -> CliError {
+    match cli.configured_names() {
+        Ok(names) => CliError::Usage(format!(
+            "{}; there is no default profile; {names}",
+            e.message()
+        )),
+        Err(_) => e,
+    }
+}
+
 /// A store at the folder `store` names, listing as `listing` says.
 pub fn open(cli: &DriveCli, store: &DriveSpec, listing: Listing) -> Result<Drive, CliError> {
     Ok(cli.drive(store)?.temp_prefix(BIN).listing(listing))
@@ -75,17 +102,27 @@ mod test_keys {
     use pk_cli_auth::vault::{self, KeyStore, Vault};
     use pk_cli_core::private_file::{self, Replace};
     use pk_cli_core::CliError;
-    use pk_cli_drive::google::DriveCli;
-    use pk_cli_secrets::Secret;
+    use pk_cli_drive::google::{DriveCli, OtherCli, ProfileStore};
+    use pk_cli_secrets::{QuietRead, Secret};
 
+    /// Open another CLI's vault, for `client import --from-cli`, on the
+    /// test's key file too.
     pub fn apply(cli: DriveCli) -> Result<DriveCli, CliError> {
-        match std::env::var_os("GDRV_TEST_KEY_FILE").filter(|v| !v.is_empty()) {
-            Some(path) => Ok(cli.with_vault(Vault::new(
-                FileKeys(path.into()),
-                vault::default_dir(super::BIN)?,
-            ))),
-            None => Ok(cli),
+        if vault(super::BIN)?.is_none() {
+            return Ok(cli);
         }
+        Ok(cli.with_other_cli(|bin| {
+            let vault = vault(bin)?.expect("the test key file was set above");
+            Ok(OtherCli::new(vault, ProfileStore::for_binary(bin)?))
+        }))
+    }
+
+    /// `bin`'s vault with its key in the test's file; `None` outside a test.
+    pub fn vault(bin: &str) -> Result<Option<Vault>, CliError> {
+        std::env::var_os("GDRV_TEST_KEY_FILE")
+            .filter(|v| !v.is_empty())
+            .map(|path| Ok(Vault::new(FileKeys(path.into()), vault::default_dir(bin)?)))
+            .transpose()
     }
 
     struct FileKeys(PathBuf);
@@ -124,16 +161,29 @@ mod test_keys {
             self.save(&items)?;
             Ok(had)
         }
+
+        /// A file never asks, so `auth key --no-dialog` runs on it.
+        fn get_quiet(&self, account: &str) -> Result<QuietRead, CliError> {
+            Ok(match self.get(account)? {
+                Some(key) => QuietRead::Found(key),
+                None => QuietRead::Absent,
+            })
+        }
     }
 }
 
 #[cfg(not(debug_assertions))]
 mod test_keys {
+    use pk_cli_auth::vault::Vault;
     use pk_cli_core::CliError;
     use pk_cli_drive::google::DriveCli;
 
     pub fn apply(cli: DriveCli) -> Result<DriveCli, CliError> {
         Ok(cli)
+    }
+
+    pub fn vault(_bin: &str) -> Result<Option<Vault>, CliError> {
+        Ok(None)
     }
 }
 

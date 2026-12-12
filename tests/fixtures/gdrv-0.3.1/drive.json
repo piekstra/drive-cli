@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "home": {
+      "account": "person@example.test",
+      "scopes": [
+        "https://www.googleapis.com/auth/drive"
+      ],
+      "client_id": "000000000000-exampleexampleexampleexample0abc.apps.googleusercontent.com",
+      "signed_in_at": "2026-12-12T14:04:26Z"
+    }
+  }
+}

@@ -45,13 +45,6 @@ fn sign_in_status_about_folders_and_logout() {
     let about = e.ok(&["about", "--profile", PROFILE]);
     assert_eq!(about["schema"], "drive-about/v1");
     assert_eq!(about["account"], ACCOUNT);
-    let env_profile = e
-        .cmd()
-        .env("GDRV_DRIVE_PROFILE", PROFILE)
-        .args(["--json", "about"])
-        .output()
-        .unwrap();
-    assert!(env_profile.status.success());
     let made = e.ok(&["folder", "create", "Scratch", "--profile", PROFILE]);
     assert_eq!(made["existing"], false);
     let spec = made["spec"].as_str().unwrap().to_string();

@@ -3,6 +3,60 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.4.0
+
+Every command that touches an account now names its profile, and nothing picks
+one silently. **Breaking** for a caller that relied on `GDRV_DRIVE_PROFILE`, or
+that ran `auth key` without a profile.
+
+- **Breaking: `GDRV_DRIVE_PROFILE` is no longer read.** `login`, `status`,
+  `logout`, `about`, `client import`, `folder` and their `auth` spellings take
+  `--profile <NAME>` only. With the variable set and no flag they are exit 2,
+  naming the variable. File commands take the profile from their address, as
+  before, and ignore it.
+- **Breaking: `auth key` requires `--profile <NAME>`**, which must be
+  configured: exit 2 otherwise, before the keychain is read. Its `auth-key/v1`
+  document is unchanged, except that the remedy for a needed dialog names the
+  full command.
+- An address on a profile that is not configured, or with none, is exit 2
+  listing the configured profiles. `rm` and `rmdir` check this before they ask
+  for confirmation, so without `--force` an unknown profile is exit 2 where it
+  was exit 6. The reason is still `no_credential`.
+- `client import --from-cli <CLI> --cli-profile <NAME>` copies the OAuth client
+  another family CLI's Drive profile holds. The profile is always named. macOS
+  may ask once to let gdrv read that CLI's key; a run with no terminal waits
+  for the answer as long as it waits for gdrv's own (`GDRV_KEYCHAIN_WAIT`).
+- `login` on a profile with no client names the profiles it can copy one from,
+  and at a terminal offers the client when there is only one. A sign-in to
+  another account than the profile's names the command that moves the profile.
+- A process that cannot reach the keychain at all (its login session ended, or
+  `HOME` is not its user's) is exit 5, reason `keychain_unreachable`, and
+  removes nothing. It was reported as a lost key.
+- A key that is lost or damaged is still exit 1, code `keychain`, now with
+  reason `vault_key_unusable`. A command that reads the sign-in names the
+  commands to run in its remedy; `auth key` gives general advice.
+- Two runs that change `drive.json` at once both land: it is changed under a
+  lock, `~/.config/gdrv/drive.json.lock`. A run that waits 10 seconds for it is
+  exit 5.
+- `logout --forget` and `profiles remove` delete gdrv's key from the keychain
+  once no profile has anything stored. It used to stay.
+- `logout --revoke` deletes the sign-in here before it revokes the grant. If the
+  revocation fails it is exit 1, and the error names the page to remove access
+  on. It used to keep the sign-in.
+- `login` stores nothing when another command removed the profile, or changed
+  its record, while the browser was open.
+- Profiles still cannot be renamed. The README has the steps to change a name.
+- Built on cli-common v0.52.0.
+
+**Upgrading.** No new login: the profiles, the vault entries and the keychain
+item keep their names and are read as 0.3 wrote them. Pass `--profile <NAME>`
+in every caller first; 0.3 accepts it everywhere too.
+
+**Rolling back.** Build 0.3.1, which has no release, from commit `5ae6903`
+with `make install`, or install 0.3.0, which has no `auth key`. Either reads
+what 0.4.0 wrote, with no new login and nothing to restore. Do not change profiles with both versions at
+once: 0.3 does not take the lock.
+
 ## 0.3.1
 
 - `auth key [--no-dialog | --wait N]`: reads the vault's key from the

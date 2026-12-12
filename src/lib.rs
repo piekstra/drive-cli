@@ -11,7 +11,7 @@ pub mod files;
 pub mod standard;
 
 use pk_cli_core::CliError;
-use pk_cli_drive::google::DriveCommand;
+use pk_cli_drive::google::{DriveCli, DriveCommand};
 
 use cli::{AuthCommand, Cli, Command, PermissionsCommand};
 use context::drive_cli;
@@ -28,8 +28,13 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
         Command::Auth(AuthCommand::Status(args)) => drive(&DriveCommand::Status(args.clone())),
         Command::Auth(AuthCommand::Logout(args)) => drive(&DriveCommand::Logout(args.clone())),
         Command::Auth(AuthCommand::Key(args)) => {
-            let code = pk_cli_drive::google::DriveCli::default_vault(context::BIN)?
+            // The key is the credential of every profile; naming one, checked
+            // before the keychain is read, keeps one rule for every command.
+            let name =
+                DriveCli::new(context::BIN, context::VERSION, context::BIN)?.profile(profile)?;
+            let code = context::key_vault()?
                 .check_key(args)?
+                .in_command(&format!("{} auth key --profile {name}", context::BIN))
                 .emit(json);
             if code != 0 {
                 // The report is the one document; an error would be another.

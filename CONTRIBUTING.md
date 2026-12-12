@@ -19,7 +19,8 @@ make verify
 
 Nothing it runs reaches Google or reads your keychain. A new command or flag
 gets a test in `tests/cli_surface.rs` (help, usage errors) and one in
-`tests/flow.rs` (against the fake server).
+`tests/flow.rs` (against the fake server). A new command also gets a line in
+`COMMANDS` in `tests/profiles.rs`, which says how it names its profile.
 
 ## Ground rules
 

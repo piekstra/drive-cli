@@ -63,9 +63,13 @@ smoke: build
 	run completions bash >/dev/null; \
 	run profiles list --json >/dev/null; \
 	run config show --json >/dev/null; \
+	mkdir -p "$(SMOKE_HOME)/config/gdrv"; \
+	echo '{"profiles": {"smoke": {}}}' > "$(SMOKE_HOME)/config/gdrv/drive.json"; \
 	for c in $(SMOKE_HELP); do run $$c --help >/dev/null; done; \
 	code=0; run --json status </dev/null >/dev/null 2>&1 || code=$$?; \
-	[ "$$code" = 2 ] || { echo "status with no profile exited $$code, not 2"; exit 1; }; \
+	[ "$$code" = 2 ] || { echo "status without --profile exited $$code, not 2"; exit 1; }; \
+	code=0; run --json rm --force gdrive:nobody/root/x.txt </dev/null >/dev/null 2>&1 || code=$$?; \
+	[ "$$code" = 2 ] || { echo "rm on an unknown profile exited $$code, not 2"; exit 1; }; \
 	code=0; run --json rm gdrive:smoke/root/x.txt </dev/null >/dev/null 2>&1 || code=$$?; \
 	[ "$$code" = 6 ] || { echo "rm without --force exited $$code, not 6"; exit 1; }; \
 	echo "smoke ok"

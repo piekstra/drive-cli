@@ -52,16 +52,49 @@ in with `--client-stdin` to keep it off disk entirely.
 |---|---|
 | `login --profile <NAME>` | Sign a profile in to one Google account. `--scope file` asks for `drive.file` instead of full Drive; `--account <EMAIL>` refuses a sign-in to any other account |
 | `status --profile <NAME>` | Whether the profile is signed in, and as whom. `--local` reads no keychain |
-| `logout --profile <NAME>` | Remove the profile's sign-in from this machine. `--revoke` also revokes the grant at Google, `--forget` removes the profile too |
-| `client import --profile <NAME>` | Store a client for a profile without signing in (`--file`, `--stdin`, or `--from-profile <NAME>` to copy another profile's) |
-| `profiles list`, `profiles remove <NAME>` | The profiles on this machine |
+| `logout --profile <NAME>` | Remove the profile's sign-in from this machine. `--revoke` then revokes the grant at Google: if that fails it is exit 1, and the error names the page to remove access on, since a second run has nothing left to revoke. `--forget` removes the profile too, and the key in the keychain once no profile is left |
+| `client import --profile <NAME>` | Store a client for a profile without signing in: `--file`, `--stdin`, `--from-profile <NAME>` to copy another profile's, or `--from-cli <CLI> --cli-profile <NAME>` to copy one from another family CLI's Drive profile |
+| `profiles list` | The profiles on this machine. Needs no profile and reads no keychain |
+| `profiles remove <NAME>` | Remove a profile: its sign-in, its OAuth client and its record. Asks first, or needs `--force` |
 | `about --profile <NAME>` | The account and its storage |
-| `folder create <NAME>`, `folder list` | Folders at the top of My Drive |
-| `auth login`, `auth status`, `auth logout` | The family's spelling of the same three |
-| `auth key [--no-dialog \| --wait N]` | Read the vault's key from the keychain and say whether macOS had to ask (auth-key/v1). Run it first after an install; `--no-dialog` tells a scheduled job whether it can read the key with nobody at the screen (exit 3 when a dialog would be needed); `--wait N` bounds how long it waits for a dialog's answer. Exits non-zero whenever the key was not read |
+| `folder create <FOLDER> --profile <NAME>`, `folder list --profile <NAME>` | Folders at the top of My Drive |
+| `auth login`, `auth status`, `auth logout` | The family's spelling of the same three, with the same `--profile <NAME>` |
+| `auth key --profile <NAME> [--no-dialog \| --wait N]` | Read the vault's key from the keychain and say whether macOS had to ask (auth-key/v1). Run it first after an install; `--no-dialog` tells a scheduled job whether it can read the key with nobody at the screen (exit 3 when a dialog would be needed); `--wait N` bounds how long it waits for a dialog's answer. Exits non-zero whenever the key was not read |
 
-A profile is one Google account, and there is no default profile. The full
-`drive` scope is the default; Google lists it as restricted, so an
+### Profiles
+
+A profile is one Google account. Every command that touches an account names
+its profile, and nothing picks one for it: there is no default and no current
+profile, no environment variable or setting names one, and a lone profile is
+not picked either.
+
+| Commands | How they name the profile |
+|---|---|
+| `status`, `logout`, `about`, `folder`, `auth status`, `auth logout`, `auth key` | `--profile <NAME>` |
+| `login`, `auth login`, `client import` | `--profile <NAME>`, which makes the profile if it is new |
+| `profiles remove` | `<NAME>`, or `--profile <NAME>` |
+| The [file commands](#file-commands) | The address, `gdrive:<profile>/...` |
+| `profiles list`, `config`, `info`, `completions`, `self-update`, `--help`, `--version` | None: they touch no account |
+
+A missing or unknown profile is exit 2, before any keychain read or request,
+and the error lists the configured names.
+
+A `login` or `client import` stores nothing when another command removed the
+profile, or changed its record, while it waited for you.
+
+`login` and `client import` add a profile, so there is no `profiles add`. A
+profile cannot be renamed. To use another name, sign in under it and remove the
+old one; addresses that name the old one must change too:
+
+```sh
+gdrv client import --profile <new> --from-profile <old>
+gdrv login --profile <new>
+gdrv profiles remove <old>
+```
+
+### Scope
+
+The full `drive` scope is the default; Google lists it as restricted, so an
 unverified project shows an "unverified app" screen at each consent.
 
 ## Addresses
@@ -81,7 +114,9 @@ means "into this folder": `gdrv cp a.txt gdrive:home/root/inbox/` writes
 `inbox/a.txt` and makes `inbox` if it is missing.
 
 File commands take the profile from the address. A `--profile` given with one
-must name the same profile, or the command is exit 2.
+must name the same profile, or the command is exit 2. `cp` and `mv` do not
+work between two profiles: copy the file down from one and up to the other,
+each with its own address.
 
 ## File commands
 
@@ -157,9 +192,9 @@ open is exit 4, as it is for every command.
 
 Only `rm` and `rmdir` ask before they act. Without a terminal, or with
 `--json`, they need `--force` and are otherwise exit 6, before any keychain
-read or request. `cp`
-and `mv` never overwrite without `--force`. `mkdir` keeps a folder that is
-already there.
+read or request. A profile that is not configured is exit 2 first. `cp` and
+`mv` never overwrite without `--force`. `mkdir` keeps a folder that is already
+there.
 
 ## Exit codes
 
@@ -167,10 +202,10 @@ already there.
 |---|---|
 | 0 | Done |
 | 1 | Something else failed, such as an unsafe name or two items sharing a name |
-| 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a profile not signed in |
-| 3 | Auth: the sign-in was refused or revoked, the keychain did not answer, or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
+| 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a missing or unknown profile |
+| 3 | Auth: the profile is not signed in, the sign-in was refused or revoked, the keychain did not answer, or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
 | 4 | Not found |
-| 5 | Google's API failed, or a write did not read back |
+| 5 | Google's API failed, a write did not read back, this process cannot reach the keychain (reason `keychain_unreachable`), or another gdrv held a lock too long. Nothing stored is lost: run it again |
 | 6 | Confirmation required (`rm` or `rmdir` without `--force`) |
 
 With `--json`, an error is one document on stdout:
@@ -178,7 +213,10 @@ With `--json`, an error is one document on stdout:
 script can act on it: `existing_differs`, `occupied`, `google_document`,
 `not_exportable`, `export_format`, `export_too_large`,
 `shortcut`, `not_empty`, `unsafe_name`, `duplicate_name`,
-`permissions_hidden`.
+`permissions_hidden`, `no_credential`, `keychain_unreachable`,
+`vault_key_unusable` (gdrv's keychain key is lost or damaged: the `remedy` of a
+command that reads the sign-in, such as `gdrv about --profile <NAME>`, names the
+commands to run; `auth key` reports the reason with general advice).
 
 ## Other commands
 
@@ -191,10 +229,37 @@ release.
 
 | Variable | Effect |
 |---|---|
-| `GDRV_DRIVE_PROFILE` | The profile for `login`, `status`, `logout`, `about`, `client`, `folder` and `profiles` when `--profile` is not given |
 | `GDRV_KEYCHAIN_WAIT` | Seconds a keychain read waits for its dialog to be answered. The default is no limit at a terminal and 60 seconds without one; after that, exit 3 |
 | `NO_COLOR` | No color |
 | `GDRV_KEYCHAIN_SERVICE` | Test only: the keychain service that holds the vault's key |
+
+No variable names a profile. `GDRV_DRIVE_PROFILE`, which gdrv 0.3 read, is
+covered under [Upgrading from 0.3](#upgrading-from-03).
+
+## Upgrading from 0.3
+
+Sign-ins carry over: 0.4 reads the profiles, the vault and the keychain item
+0.3 wrote, under the same names, so there is no new login. As after any
+upgrade, macOS may ask once whether the new binary may read the vault's key.
+
+What a caller may have to change:
+
+- **`GDRV_DRIVE_PROFILE` is no longer read.** Pass `--profile <NAME>`. A
+  command that needs the flag and runs without it while the variable is set is
+  exit 2, and the error names the variable. File commands and commands that
+  need no profile ignore it.
+- **`auth key` needs `--profile <NAME>`.**
+- **An address on an unknown profile** is exit 2 for `rm` and `rmdir` without
+  `--force` too, which was exit 6.
+
+To go back, install 0.3 again. 0.3.1 has no release, so build it from commit
+`5ae6903` with `make install`; the 0.3.0 release works too but has no
+`auth key`. Either reads what 0.4 wrote, so nothing is restored or signed in
+again. 0.4 leaves one more file, `~/.config/gdrv/drive.json.lock`, which holds
+nothing and which 0.3 ignores.
+Do not run both versions at once while signing in or removing profiles: 0.3
+takes no lock on `drive.json`, so one of two changes made at the same moment
+can be lost.
 
 ## Security
 
