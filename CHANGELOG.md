@@ -3,6 +3,11 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+- `auth key --help`, SECURITY.md and the vault notes speak of a run without a terminal instead of
+  whether anybody is at the screen. Documentation only; behaviour is unchanged.
+
 ## 0.4.2
 
 - **Fixed: a command could read and write another Google account's Drive than

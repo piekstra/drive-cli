@@ -26,7 +26,7 @@ On macOS, each newly built or upgraded binary asks once, in a dialog, before
 it may read the vault's key. Choose "Always Allow" for that binary. With no
 terminal on stdin (a script, an agent), a read waits at most 60 seconds
 (`GDRV_KEYCHAIN_WAIT` changes this) and then fails with exit 3 naming the
-dialog. So a run nobody is watching ends; it does not hang.
+dialog. So a run without a terminal ends; it does not hang.
 
 A process that outlived its login session, or whose `HOME` is not its user's,
 finds no keychain item even though the items are there. gdrv then fails with

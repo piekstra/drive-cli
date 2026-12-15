@@ -23,7 +23,7 @@ pub const UNATTENDED_KEY_WAIT: Duration = Duration::from_secs(60);
 ///
 /// On macOS each newly built or upgraded binary asks once, in a dialog,
 /// before it may read the vault's key. At a terminal the read waits for the
-/// answer. Without one, nobody may be there to answer, so the read waits at
+/// answer. Without one, the read waits at
 /// most [`key_wait`] and then fails with exit 3 naming the dialog; the
 /// dialog stays open, and an "Always Allow" lets the next run through. The
 /// same bound holds for the key of the other CLI `client import --from-cli`
