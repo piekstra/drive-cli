@@ -2,13 +2,13 @@
 //! permissions.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use pk_cli_core::{confirm, output, CliError};
 use pk_cli_drive::google::{
-    md5_file, Drive, DriveCli, Existing, ExportFormat, Exported, ItemDetails, ItemKind, ListedItem,
-    Listing, Permission, Sharing,
+    md5_file, ByteRange, Drive, DriveCli, Existing, ExportFormat, Exported, ItemDetails, ItemKind,
+    ListedItem, Listing, Permission, Sharing,
 };
 use pk_cli_drive::{reason, RemoteRead, RemoteStore};
 use serde_json::{json, Map, Value};
@@ -452,6 +452,16 @@ pub fn cat(
         let x = exported(&d, &a, format, &args.address)?;
         return cat_exported(&d, &a, x, json, quiet);
     }
+    if let Some(ranges) = asked_ranges(args)? {
+        if json && ranges.len() != 1 {
+            return Err(CliError::Usage(format!(
+                "--json prints one range as a document, not {}; run without it for the bytes",
+                ranges.len()
+            )));
+        }
+        let d = open(cli, &a.store, Listing::Whole)?;
+        return cat_ranges(&d, &a, &ranges, &args.address, json);
+    }
     let d = open(cli, &a.store, Listing::Whole)?;
     let tmp = pk_cli_drive::private_temp_dir(&format!("{BIN}-cat"))?;
     let path = tmp.path().join("file");
@@ -498,10 +508,7 @@ fn cat_file(
 ) -> Result<(), CliError> {
     if json {
         let bytes = fs::read(path).map_err(|e| CliError::Other(format!("reading back: {e}")))?;
-        let (encoding, content) = match String::from_utf8(bytes) {
-            Ok(text) => ("utf-8", text),
-            Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
-        };
+        let (encoding, content) = encoded(bytes);
         let size = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
         let mut v = json!({
             "location": d.target(&a.rel),
@@ -522,6 +529,106 @@ fn cat_file(
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
         Err(e) => Err(CliError::Other(format!("writing to stdout: {e}"))),
     }
+}
+
+/// Bytes as a JSON document holds them: text, or base64 where they are not
+/// UTF-8.
+fn encoded(bytes: Vec<u8>) -> (&'static str, String) {
+    match String::from_utf8(bytes) {
+        Ok(text) => ("utf-8", text),
+        Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
+    }
+}
+
+/// The ranges `--range` or `--ranges-from` asks for; `None` with neither.
+fn asked_ranges(args: &CatArgs) -> Result<Option<Vec<ByteRange>>, CliError> {
+    let Some(from) = &args.ranges_from else {
+        return Ok((!args.ranges.is_empty()).then(|| args.ranges.clone()));
+    };
+    let mut text = String::new();
+    let read = if from == "-" {
+        std::io::stdin().lock().read_to_string(&mut text)
+    } else {
+        fs::File::open(from).and_then(|mut f| f.read_to_string(&mut text))
+    };
+    read.map_err(|e| {
+        CliError::Usage(format!(
+            "--ranges-from {}: cannot read it: {e}",
+            from.escape_debug()
+        ))
+    })?;
+    let ranges = text
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(n, line)| {
+            ByteRange::parse(line).map_err(|e| {
+                CliError::Usage(format!(
+                    "--ranges-from {}, line {}: {}",
+                    from.escape_debug(),
+                    n + 1,
+                    e.message()
+                ))
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if ranges.is_empty() {
+        return Err(CliError::Usage(format!(
+            "--ranges-from {} holds no ranges",
+            from.escape_debug()
+        )));
+    }
+    Ok(Some(ranges))
+}
+
+/// The most bytes of a range `--json` puts in its document.
+const JSON_RANGE_MAX: u64 = 16 * 1024 * 1024;
+
+/// Parts of a file on stdout as they arrive, or one as `drive-file/v1`.
+fn cat_ranges(
+    d: &Drive,
+    a: &DriveAddress,
+    ranges: &[ByteRange],
+    address: &str,
+    json: bool,
+) -> Result<(), CliError> {
+    let read = d
+        .ranges(&a.rel, ranges)
+        .map_err(|e| explained(e, address))?
+        .ok_or_else(|| not_found(d, &a.rel))?;
+    if !json {
+        return read.write_to(&mut std::io::stdout().lock());
+    }
+    if read.total() > JSON_RANGE_MAX {
+        return Err(CliError::Usage(format!(
+            "the range is {} bytes, and --json holds at most {JSON_RANGE_MAX}; run without it \
+             for the bytes",
+            read.total()
+        )));
+    }
+    let span = read.spans()[0].clone();
+    let mut bytes = Vec::new();
+    read.write_to(&mut bytes)?;
+    let size = bytes.len();
+    let (encoding, content) = encoded(bytes);
+    output::emit(
+        true,
+        "drive-file",
+        json!({
+            "location": d.target(&a.rel),
+            "size": size,
+            "range": {
+                "start": span.start,
+                "end": span.end - 1,
+                "file_size": read.file_size(),
+                "md5_checked": false,
+            },
+            "encoding": encoding,
+            "content": content,
+        }),
+        |_| {},
+    );
+    Ok(())
 }
 
 // ── export ──────────────────────────────────────────────────────────────
@@ -561,10 +668,7 @@ fn cat_exported(
     if json {
         let size = x.bytes.len();
         let fields = export_fields(&x);
-        let (encoding, content) = match String::from_utf8(x.bytes) {
-            Ok(text) => ("utf-8", text),
-            Err(e) => ("base64", crate::base64::encode(e.as_bytes())),
-        };
+        let (encoding, content) = encoded(x.bytes);
         output::emit(
             true,
             "drive-file",

@@ -125,7 +125,7 @@ each with its own address.
 | `ls <address> [-R]` | One level: folders and files. `-R`: every file below, by path. Each item has its Drive id, the id of the folder it is in (`parent`), and each file its size, modified time and md5. Items that share a name are each listed | `--listing`, default `whole` | `drive-entry-list/v1` |
 | `stat <address>` | One item: its id, the id of the folder that holds it (`parent`), size, modified time, md5, and whether this account owns it, has shared it and may share it. A file or folder is also addressed by its id alone (`gdrive:<profile>/<id>`). Read only | `whole` | `drive-item/v1` |
 | `permissions list <address>` | Who may open an item: each grant's type, role, email or domain and source (`direct`, `inherited` from a folder above, or `unknown`), `link_sharing`, and `can_share`. Read only: nothing is shared or unshared | `whole` | `drive-permission-list/v1` |
-| `cat <address>` | One file's bytes on stdout. With `--json`, the content as UTF-8 text or base64. `--export FORMAT` prints one of Google's own documents converted (`txt`, `md`, `html`, `pdf`, `docx` for Docs; `xlsx`, `csv` for Sheets; `pptx` for Slides); Drive keeps no md5 of an export, so it is not checked, and the output says so: with `--json`, `md5` is left out and an `export` object holds `format`, `mime_type`, `from` (the Google type) and `md5_checked: false`. A file's own id (`gdrive:<profile>/<id>`) reads that file | `whole` | `drive-file/v1` |
+| `cat <address>` | One file's bytes on stdout. With `--json`, the content as UTF-8 text or base64. `--export FORMAT` prints one of Google's own documents converted (`txt`, `md`, `html`, `pdf`, `docx` for Docs; `xlsx`, `csv` for Sheets; `pptx` for Slides); Drive keeps no md5 of an export, so it is not checked, and the output says so: with `--json`, `md5` is left out and an `export` object holds `format`, `mime_type`, `from` (the Google type) and `md5_checked: false`. A file's own id (`gdrive:<profile>/<id>`) reads that file. `--range` and `--ranges-from` print [parts of a file](#parts-of-a-file) | `whole` | `drive-file/v1` |
 | `cp <source> <destination>` | A file or a tree, local to Drive or Drive to local. `--export FORMAT` downloads one Google document converted, owner-only, with the format's extension when the destination is a directory; `--json` adds the same `export` object. A file's own id (`gdrive:<profile>/<id>`) downloads that file | `whole` | `drive-copy/v1` |
 | `mv <source> <destination>` | Move or rename a file within one folder id's tree | `whole` | `drive-move/v1` |
 | `rm <address>...` | Move files to the Drive trash, recoverable there for 30 days. A file's own id (`gdrive:<profile>/<id>`) trashes that file, as `cat` and `cp` read it: the way to one of two files that share a name | `whole` | `drive-trash/v1` |
@@ -163,6 +163,41 @@ reason `permissions_hidden`. Signing in again does not change that: branch on
 `reason`, and ask the item's owner. `can_share` says which one this is. Under
 the `drive.file` scope an item this Cloud project's clients did not make or
 open is exit 4, as it is for every command.
+
+### Parts of a file
+
+`cat` reads byte ranges of a file without downloading the rest, such as one
+member of a large zip:
+
+```sh
+gdrv cat gdrive:home/1Synthetic_zip --range -65536            # the last 64 KiB
+gdrv cat gdrive:home/1Synthetic_zip --range 102400-307199     # 200 KiB from the middle
+gdrv cat gdrive:home/1Synthetic_zip --ranges-from ranges.txt  # one range a line; `-` is stdin
+```
+
+- **A range** is `START-END` with both ends included, counted from 0 as in
+  HTTP; `START-` to the end of the file; or `-N` for the last N bytes. Repeat
+  `--range` for more than one.
+- **The output** is the ranges' bytes in the order given, with nothing between
+  them. Split it by the lengths you asked for: a range is never cut short.
+- **Many ranges go in one run.** Up to 8 requests run at once, and at most
+  64 MiB is held in memory. Nothing is written to disk. Each range is at least
+  one request, so ask for neighbouring parts as one range.
+- **A part is not checked by md5.** Drive's md5 covers the whole file. gdrv
+  checks that Drive sent exactly the bytes asked for, and that the file is the
+  same revision after the last byte as before the first.
+- **Use the output only when the exit code is 0.** Bytes are printed as they
+  arrive. A file that changed meanwhile is exit 5, reason `file_changed`: read
+  its size and offsets again. A dropped connection goes on from the byte it
+  reached.
+- **A range past the file's end** is exit 2, reason `range_beyond_end`, and
+  nothing is printed. That includes `-N` on a file shorter than N bytes, and
+  the error names the size.
+- **`--json`** takes one range of at most 16 MiB. In `drive-file/v1`, `size` is
+  the range's length, `md5` is left out, and a `range` object holds `start`,
+  `end`, `file_size` and `md5_checked: false`.
+
+`--range`, `--ranges-from` and `--export` exclude each other.
 
 ### Copying
 
@@ -202,16 +237,17 @@ there.
 |---|---|
 | 0 | Done |
 | 1 | Something else failed, such as an unsafe name, two items sharing a name, or a keychain dialog that was denied (reason `key_not_read`; from `auth key` it is 3) |
-| 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a missing or unknown profile |
+| 2 | Usage: a bad address, a refused overwrite, a write through a shortcut, a folder that is not empty, a range past a file's end, a missing or unknown profile |
 | 3 | Auth: the profile is not signed in, the sign-in was refused or revoked, the keychain refused or did not answer (reason `key_not_read`), the stored sign-in is another Google account's (reason `account_mismatch`), or Drive will not list who may open an item (reason `permissions_hidden`, where a new sign-in does not help) |
 | 4 | Not found |
-| 5 | Google's API failed, a write did not read back, this process cannot reach the keychain (reason `keychain_unreachable`), or another gdrv held a lock too long. Nothing stored is lost: run it again |
+| 5 | Google's API failed, a write did not read back, a file changed while its ranges were read (reason `file_changed`: discard the output), this process cannot reach the keychain (reason `keychain_unreachable`), or another gdrv held a lock too long. Nothing stored is lost: run it again |
 | 6 | Confirmation required (`rm` or `rmdir` without `--force`) |
 
 With `--json`, an error is one document on stdout:
 `{"error": {"code", "message", "reason", "remedy"}}`. `reason` is set when a
 script can act on it: `existing_differs`, `occupied`, `google_document`,
 `not_exportable`, `export_format`, `export_too_large`,
+`range_beyond_end`, `file_changed`, `not_a_file`,
 `shortcut`, `not_empty`, `unsafe_name`, `duplicate_name`,
 `permissions_hidden`, `no_credential`, `keychain_unreachable`,
 `vault_key_unusable` (gdrv's keychain key is lost or damaged: follow the

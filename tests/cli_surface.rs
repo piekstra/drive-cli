@@ -318,3 +318,35 @@ fn stat_and_permissions_take_one_drive_address_and_stay_read_only() {
         "{list}"
     );
 }
+
+#[test]
+fn a_range_that_does_not_read_is_exit_2_before_any_read() {
+    let e = Env::offline();
+    e.configure(&["home"]);
+    let file = "gdrive:home/1Synthetic_file";
+    let bad = e.write("bad.txt", b"0-9\n\n9-3\n");
+    let empty = e.write("empty.txt", b"\n \n");
+    let (bad, empty) = (bad.to_str().unwrap(), empty.to_str().unwrap());
+    for args in [
+        &["cat", file, "--range", "9-3"][..],
+        &["cat", file, "--range", "5"],
+        &["cat", file, "--range", "-0"],
+        &["cat", file, "--range"],
+        &["cat", file, "--range", "0-9", "--export", "txt"],
+        &["cat", file, "--ranges-from", bad, "--export", "txt"],
+        &["cat", file, "--range", "0-9", "--ranges-from", bad],
+        &["cat", file, "--ranges-from", bad],
+        &["cat", file, "--ranges-from", empty],
+        &["cat", file, "--ranges-from", "/nonexistent/ranges"],
+    ] {
+        assert_eq!(e.fails(2, args)["code"], "usage", "{args:?}");
+        let out = e.run(args);
+        assert_eq!(
+            (out.status.code(), out.stdout.len()),
+            (Some(2), 0),
+            "{args:?}"
+        );
+    }
+    let err = e.fails(2, &["cat", file, "--ranges-from", bad]);
+    assert!(err["message"].as_str().unwrap().contains("line 3"), "{err}");
+}

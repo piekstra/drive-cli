@@ -34,6 +34,7 @@ API.
 | **Replacing a file can lose its history.** Deleting and re-uploading gives a new id and drops the revisions | `cp --force` updates the file in place: same id, a new revision |
 | **An item's folder is not its path.** A path can be under a shared folder, or hold two items of one name, and an item shared with the account may name no folder | `stat` and `ls` print the Drive id of the folder that holds each item (`parent`), so "is this folder inside that one" compares ids. An `ls` row always has it, because the folder was listed to find the item. `stat` leaves it out where Drive names no parent this sign-in can see, and never guesses |
 | **A grant can come from a folder above.** Drive does not say where a My Drive grant comes from | `permissions list` says `direct`, `inherited` (with the folder) or `unknown`. Drive's own details settle it where it gives them, and otherwise the folder above's grants; `unknown` means that folder is out of sight |
+| **Drive's md5 covers a whole file.** A part of one cannot be checked against it, and the file can get new content between two requests | `cat --range` accepts only a 206 whose `Content-Range` names the bytes asked for and the size known from the metadata, counts the bytes, and compares the file's `headRevisionId` before the first byte with the one after the last (exit 5, reason `file_changed`). A rename or a move keeps the revision, so it does not stop a read |
 | **A 200 is not proof.** | Every write is read back: the md5 after an upload or a download, the new path and the empty old one after a move, the path gone after `rm` |
 | **Drive takes about three writes a second per user.** More at once only draws 429s | A tree copy uploads 4 files at a time and downloads 8, after making each missing folder once. The retries absorb a 429. `cp --transfers N` lowers both, `1` being one at a time. The first failure stops the copy, and what was already copied stays |
 | **The trash is not deletion.** | `rm` trashes files and `rmdir` empty folders; nothing is deleted for good. A trashed item is gone from every listing, and an item in the trash does not count against `rmdir`'s emptiness |
@@ -80,6 +81,8 @@ Not observed:
 |---|---|
 | `rclone lsjson -R --files-only remote:dir` | `gdrv --json ls -R gdrive:<profile>/<folder id>` |
 | `rclone cat` | `gdrv cat` |
+| `rclone cat --offset A --count N` | `gdrv cat --range A-B`, where B is A + N - 1 |
+| `rclone cat --tail N` | `gdrv cat --range -N` |
 | `rclone copy src remote:dir` | `gdrv cp src gdrive:…/dir` |
 | `rclone copy remote:dir dst` | `gdrv cp gdrive:…/dir dst` |
 | `rclone copy --transfers 4` | `gdrv cp --transfers 4` (1 to 8; uploads at most 4) |
