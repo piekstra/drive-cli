@@ -4,7 +4,7 @@
 
 mod support;
 
-use pk_cli_drive::google::fake::{When, ACCOUNT, MY_DRIVE, ROOT_ID};
+use pk_cli_drive::google::fake::{DownloadFault, When, ACCOUNT, MY_DRIVE, ROOT_ID};
 use serde_json::Value;
 use support::{md5_hex, s, Env, PROFILE};
 
@@ -1012,4 +1012,106 @@ fn an_id_or_an_export_that_is_refused_touches_nothing() {
     let err = e.fails(1, &["cat", "--export", "txt", &at("Big")]);
     assert_eq!(err["reason"], "export_too_large", "{err}");
     assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+}
+
+#[test]
+fn cat_prints_the_ranges_asked_for_and_nothing_else() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let body: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+    let id = f.add_file(ROOT_ID, "a.zip", &body);
+    let by_id = format!("gdrive:{PROFILE}/{id}");
+
+    // The end of the file, by its own id.
+    let out = e.run(&["cat", &by_id, "--range", "-22"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(out.stdout, body[body.len() - 22..]);
+    assert!(out.stderr.is_empty(), "{out:?}");
+    // Several, by path, in the order given.
+    let out = e.run(&[
+        "cat",
+        "--range",
+        "50-59",
+        "--range=0-0",
+        &at("a.zip"),
+        "--range",
+        "99990-",
+    ]);
+    assert_eq!(
+        out.stdout,
+        [&body[50..60], &body[..1], &body[99_990..]].concat()
+    );
+
+    // Many, from a file and from standard input.
+    let spans: Vec<(usize, usize)> = (0..300).map(|i| ((i * 7919) % 99_000, 700 + i)).collect();
+    let list: String = spans
+        .iter()
+        .map(|(at, len)| format!("{at}-{}\n", at + len - 1))
+        .collect();
+    let want: Vec<u8> = spans
+        .iter()
+        .flat_map(|(at, len)| body[*at..at + len].to_vec())
+        .collect();
+    let file = e.write("ranges.txt", format!("\n{list}\n").as_bytes());
+    f.clear_requests();
+    let out = e.run(&["cat", &by_id, "--ranges-from", s(&file)]);
+    assert!(out.status.success(), "{out:?}");
+    assert!(out.stdout == want, "the bytes differ");
+    assert_eq!(f.ranges_asked().len(), 300);
+    let out = e.run_stdin(&["cat", &by_id, "--ranges-from", "-"], list.as_bytes());
+    assert!(out.stdout == want, "the bytes differ");
+}
+
+#[test]
+fn cat_puts_one_small_range_in_a_document_that_says_it_was_not_checked() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    f.add_file(ROOT_ID, "a.txt", b"hello range\n");
+    f.add_file(ROOT_ID, "big.bin", &vec![0u8; 16 * 1024 * 1024 + 1]);
+    let doc = e.ok(&["cat", &at("a.txt"), "--range", "6-10"]);
+    assert_eq!(
+        doc,
+        serde_json::json!({
+            "schema": "drive-file/v1",
+            "location": at("a.txt"),
+            "size": 5,
+            "range": {"start": 6, "end": 10, "file_size": 12, "md5_checked": false},
+            "encoding": "utf-8",
+            "content": "range",
+        })
+    );
+    f.clear_requests();
+    let err = e.fails(
+        2,
+        &["cat", &at("a.txt"), "--range", "0-1", "--range", "3-4"],
+    );
+    assert_eq!(err["code"], "usage");
+    assert!(f.requests().is_empty());
+    let err = e.fails(2, &["cat", &at("big.bin"), "--range", "0-"]);
+    assert_eq!(err["code"], "usage");
+    assert!(f.ranges_asked().is_empty());
+}
+
+#[test]
+fn cat_refuses_a_range_the_file_does_not_have_and_one_that_changed() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let id = f.add_file(ROOT_ID, "a.zip", b"ABCDEFGHIJ");
+    f.add_google_doc(ROOT_ID, "sheet");
+    f.add_folder(ROOT_ID, "dir");
+    let out = e.run(&["cat", &at("a.zip"), "--range", "0-3", "--range", "8-10"]);
+    assert_eq!((out.status.code(), out.stdout.len()), (Some(2), 0));
+    let err = e.fails(2, &["cat", &at("a.zip"), "--range", "10-"]);
+    assert_eq!(err["reason"], "range_beyond_end");
+    assert!(f.ranges_asked().is_empty());
+
+    f.next_download(&id, 0, DownloadFault::ReplacedBy(b"abcdefghij".to_vec()));
+    let err = e.fails(5, &["cat", &at("a.zip"), "--range", "0-3"]);
+    assert_eq!(err["reason"], "file_changed");
+
+    let err = e.fails(2, &["cat", &at("sheet"), "--range", "0-3"]);
+    assert_eq!(err["reason"], "google_document");
+    let err = e.fails(2, &["cat", &at("dir"), "--range", "0-3"]);
+    assert_eq!(err["reason"], "not_a_file");
+    e.fails(4, &["cat", &at("none"), "--range", "0-3"]);
 }

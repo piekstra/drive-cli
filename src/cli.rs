@@ -4,7 +4,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use clap_complete::Shell;
 use pk_cli_core::CommonArgs;
 use pk_cli_drive::google::{
-    DriveCommand, ExportFormat, Listing, LoginArgs, LogoutArgs, StatusArgs,
+    ByteRange, DriveCommand, ExportFormat, Listing, LoginArgs, LogoutArgs, StatusArgs,
 };
 use pk_cli_selfupdate::SelfUpdateArgs;
 
@@ -80,6 +80,16 @@ pub enum Command {
     /// documents has no bytes to print and is exit 2; `--export FORMAT`
     /// prints it converted. A file's own id (gdrive:<profile>/<id>) reads
     /// one of two files that share a name.
+    ///
+    /// `--range` and `--ranges-from` print parts of the file instead, one
+    /// after another in the order given with nothing between them, without
+    /// downloading the rest. Drive's md5 covers the whole file, so a part is
+    /// NOT checked against it: the count and place of the bytes are, and that
+    /// the file did not change while it was read. Bytes are printed as they
+    /// arrive, so use them only when the exit code is 0. A range past the
+    /// file's end is exit 2 (reason `range_beyond_end`) with nothing printed;
+    /// a file that changed is exit 5 (reason `file_changed`). A dropped
+    /// connection goes on from the byte it reached.
     #[command(after_help = ADDRESS_HELP)]
     Cat(CatArgs),
 
@@ -281,6 +291,22 @@ pub struct CatArgs {
     /// exports at most 10 MB.
     #[arg(long, value_name = "FORMAT", value_parser = export_format)]
     pub export: Option<ExportFormat>,
+    /// Print only these bytes: START-END (both included, counted from 0, as
+    /// in HTTP), START- (to the end) or -N (the last N bytes). Repeat it for
+    /// more. With --json, one range of at most 16 MiB.
+    #[arg(
+        long = "range",
+        value_name = "RANGE",
+        value_parser = ByteRange::parse,
+        allow_negative_numbers = true,
+        conflicts_with = "export"
+    )]
+    pub ranges: Vec<ByteRange>,
+    /// Read the ranges from FILE, or from standard input with `-`: one a
+    /// line, blank lines skipped. For thousands in one run, up to 8 requests
+    /// at once.
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["export", "ranges"])]
+    pub ranges_from: Option<String>,
 }
 
 /// `--export`'s value: one of [`ExportFormat::ALL`] by name.

@@ -3,8 +3,16 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.5.0
 
+- `cat --range RANGE` prints only some of a file's bytes, without downloading the rest: `START-END`
+  (both included, from 0), `START-` or `-N`. Repeat it, or give one range a line with
+  `--ranges-from FILE` (`-` is standard input). Up to 8 requests run at once. The bytes come out in
+  the order given, with nothing between them.
+- A part of a file is not checked by md5, since Drive's covers the whole file. New reasons:
+  `range_beyond_end` (exit 2, nothing printed) and `file_changed` (exit 5: discard the output).
+- With `--json`, `cat` takes one range of at most 16 MiB: `drive-file/v1` gets a `range` object and
+  leaves `md5` out.
 - `auth key --help`, SECURITY.md and the vault notes speak of a run without a terminal instead of
   whether anybody is at the screen.
 - With `--json`, an argument error (an unknown flag or value, a missing argument) is one JSON error
