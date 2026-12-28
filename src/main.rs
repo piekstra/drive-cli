@@ -1,4 +1,3 @@
-use clap::Parser;
 use drive_cli::cli::Cli;
 
 fn main() {
@@ -10,7 +9,7 @@ fn main() {
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
-    let cli = Cli::parse();
+    let cli: Cli = pk_cli_core::args::parse();
     if let Err(e) = drive_cli::run(&cli) {
         std::process::exit(pk_cli_core::output::fail(&e, cli.common.json));
     }

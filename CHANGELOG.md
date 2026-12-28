@@ -6,7 +6,14 @@ All notable changes to gdrv. The format follows
 ## Unreleased
 
 - `auth key --help`, SECURITY.md and the vault notes speak of a run without a terminal instead of
-  whether anybody is at the screen. Documentation only; behaviour is unchanged.
+  whether anybody is at the screen.
+- With `--json`, an argument error (an unknown flag or value, a missing argument) is one JSON error
+  document on stdout, as every other error is. It was text on stderr alone. Still exit 2.
+- `auth key` without `--wait` and without a terminal waits 60 seconds (`GDRV_KEYCHAIN_WAIT`) for its
+  dialog, then exits 3, reason `key_not_read`. It waited for ever.
+- The error of an unanswered keychain dialog says not to run the command again at once, since each
+  run raises another dialog.
+- Built on cli-common v0.58.0. Nothing gdrv stores changes, and there is no new login.
 
 ## 0.4.2
 

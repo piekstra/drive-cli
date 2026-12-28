@@ -1449,8 +1449,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-auth"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "chacha20poly1305",
  "clap",
@@ -1467,13 +1467,13 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-buildinfo"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 
 [[package]]
 name = "pk-cli-config"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
@@ -1484,8 +1484,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-core"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "clap",
  "libc",
@@ -1497,8 +1497,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-drive"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "clap",
  "md-5",
@@ -1515,8 +1515,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-http"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "clap",
  "pk-cli-core",
@@ -1526,8 +1526,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-secrets"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "clap",
  "core-foundation 0.10.1",
@@ -1542,8 +1542,8 @@ dependencies = [
 
 [[package]]
 name = "pk-cli-selfupdate"
-version = "0.56.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+version = "0.58.0"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "clap",
  "flate2",
@@ -1558,7 +1558,7 @@ dependencies = [
 [[package]]
 name = "pk-keyread"
 version = "1.0.0"
-source = "git+https://github.com/piekstra/cli-common?tag=v0.56.0#6f6543ae9c988696a3ee887ca58877b49e478776"
+source = "git+https://github.com/piekstra/cli-common?tag=v0.58.0#d4299ccb9d54761767f8f6be4b60643d6e5d104a"
 dependencies = [
  "core-foundation 0.10.1",
  "libc",
