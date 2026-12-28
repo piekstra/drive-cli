@@ -59,7 +59,7 @@ in with `--client-stdin` to keep it off disk entirely.
 | `about --profile <NAME>` | The account and its storage |
 | `folder create <FOLDER> --profile <NAME>`, `folder list --profile <NAME>` | Folders at the top of My Drive |
 | `auth login`, `auth status`, `auth logout` | The family's spelling of the same three, with the same `--profile <NAME>` |
-| `auth key --profile <NAME> [--no-dialog \| --wait N]` | Read the vault's key from the keychain and say whether macOS had to ask (auth-key/v1). Run it first after an install; `--no-dialog` tells a scheduled job whether it can read the key without raising a dialog (exit 3 when a dialog would be needed); `--wait N` bounds how long it waits for a dialog's answer. Exits non-zero whenever the key was not read |
+| `auth key --profile <NAME> [--no-dialog \| --wait N]` | Read the vault's key from the keychain and say whether macOS had to ask (auth-key/v1). Run it first after an install; `--no-dialog` tells a scheduled job whether it can read the key without raising a dialog (exit 3 when a dialog would be needed); `--wait N` bounds how long it waits for a dialog's answer; without it, `GDRV_KEYCHAIN_WAIT` and its default apply. Exits non-zero whenever the key was not read |
 
 ### Profiles
 
@@ -235,7 +235,7 @@ release.
 
 | Variable | Effect |
 |---|---|
-| `GDRV_KEYCHAIN_WAIT` | Seconds a keychain read waits for its dialog to be answered. The default is no limit at a terminal and 60 seconds without one; after that, exit 3 |
+| `GDRV_KEYCHAIN_WAIT` | Seconds a keychain read waits for its dialog to be answered. The default is no limit at a terminal and 60 seconds without one; after that, exit 3, reason `key_not_read`. Do not run the command again at once: each run raises another dialog |
 | `NO_COLOR` | No color |
 | `GDRV_KEYCHAIN_SERVICE` | Test only: the keychain service that holds the vault's key |
 

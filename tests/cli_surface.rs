@@ -176,6 +176,21 @@ fn an_argument_clap_refuses_is_exit_2() {
 }
 
 #[test]
+fn with_json_an_argument_clap_refuses_is_one_json_document() {
+    let e = Env::offline();
+    for args in [
+        &["--json", "ls", "--no-such-flag"][..],
+        &["ls", "--no-such-flag", "--json"],
+        &["cat", "--json"],
+    ] {
+        let out = e.run(args);
+        assert_eq!(out.status.code(), Some(2), "{args:?}: {out:?}");
+        let doc = one_document(&out);
+        assert_eq!(doc["error"]["code"], "usage", "{args:?}: {doc}");
+    }
+}
+
+#[test]
 fn a_profile_flag_that_is_not_the_addresss_is_refused() {
     let e = Env::offline();
     let err = e.fails(2, &["--profile", "work", "ls", "gdrive:home/root"]);
