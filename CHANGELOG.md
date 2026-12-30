@@ -3,6 +3,12 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.5.1
+
+- Built on cli-common v0.60.0: `self-update` re-signs with the Apple Development identity when
+  the keychain has one, else `pk-cli-codesign`, and keeps the code identifier `gdrv`. It used to
+  put every update back on `pk-cli-codesign`, so each update raised the keychain dialog again.
+
 ## 0.5.0
 
 - `cat --range RANGE` prints only some of a file's bytes, without downloading the rest: `START-END`
