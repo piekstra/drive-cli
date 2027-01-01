@@ -1115,3 +1115,68 @@ fn cat_refuses_a_range_the_file_does_not_have_and_one_that_changed() {
     assert_eq!(err["reason"], "not_a_file");
     e.fails(4, &["cat", &at("none"), "--range", "0-3"]);
 }
+
+#[test]
+fn owned_lists_by_owner_wherever_an_item_is_biggest_first() {
+    let e = Env::signed_in();
+    let f = e.fake();
+    let a = f.add_folder(MY_DRIVE, "a");
+    f.add_file(&a, "big.bin", b"ten bytes!");
+    let theirs = f.add_folder(MY_DRIVE, "theirs");
+    f.owned_by_another(&theirs);
+    f.add_file(&theirs, "mine.bin", b"abcdef");
+    let gone = f.add_folder(MY_DRIVE, "gone");
+    f.add_file(&gone, "old.bin", b"xyz");
+    f.trash(&gone);
+
+    let v = e.ok(&["owned", "--profile", PROFILE]);
+    assert_eq!(v["schema"], "drive-owned-list/v1");
+    assert_eq!(v["my_drive"], MY_DRIVE);
+    let rows: Vec<(&str, &str, u64)> = v["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            (
+                i["path"].as_str().unwrap(),
+                i["place"].as_str().unwrap(),
+                i["quota_bytes"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("a/big.bin", "my_drive", 10),
+            (&*format!("[{theirs}]/mine.bin"), "other_folder", 6),
+            ("gone/old.bin", "trash", 3),
+        ]
+    );
+    assert_eq!(v["items"][0]["md5"], md5_hex(b"ten bytes!"));
+    assert_eq!(v["by_place"]["trash"]["quota_bytes"], 3);
+    assert_eq!(v["by_place"]["no_folder"]["items"], 0);
+    assert_eq!(v["truncated"], false);
+
+    // Folders on request; the limit and the floor leave the totals alone.
+    let v = e.ok(&[
+        "owned",
+        "--profile",
+        PROFILE,
+        "--folders",
+        "--min-bytes",
+        "0",
+    ]);
+    assert!(paths(&v).contains(&"a".to_string()), "{v}");
+    let v = e.ok(&["owned", "--profile", PROFILE, "--limit", "1"]);
+    assert_eq!(paths(&v), vec!["a/big.bin"]);
+    assert_eq!(v["quota_bytes"], 19);
+    assert_eq!(
+        (&v["matching"], &v["truncated"]),
+        (&Value::from(3), &Value::from(true))
+    );
+    let v = e.ok(&["owned", "--profile", PROFILE, "--min-bytes", "5"]);
+    assert_eq!(paths(&v).len(), 2);
+
+    // A profile is required, as for about.
+    assert_eq!(e.run(&["--json", "owned"]).status.code(), Some(2));
+}

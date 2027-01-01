@@ -39,6 +39,7 @@ const COMMANDS: &[(&str, Names)] = &[
     ("status", Names::Flag(&[])),
     ("logout", Names::Flag(&["--forget"])),
     ("about", Names::Flag(&[])),
+    ("owned", Names::Flag(&["--limit", "1"])),
     ("client import", Names::FlagMayCreate(&["--stdin"])),
     ("folder create", Names::Flag(&["Reports"])),
     ("folder list", Names::Flag(&[])),

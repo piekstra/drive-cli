@@ -22,7 +22,7 @@ pub struct Cli {
     pub common: CommonArgs,
 
     /// The Drive profile (one Google account) that login, status, logout,
-    /// auth, about, client and folder act on. They require it: there is no
+    /// auth, about, client, folder and owned act on. They require it: there is no
     /// default, no environment variable, and a lone profile is never picked.
     /// `profiles list` names them. `profiles remove` also takes it in place
     /// of NAME. File commands take the profile from their address; one given
@@ -72,6 +72,20 @@ pub enum Command {
     /// Who may open an item in Drive. Read only.
     #[command(subcommand)]
     Permissions(PermissionsCommand),
+
+    /// Every item the account owns, wherever it is, biggest first, with the
+    /// storage each takes (drive-owned-list/v1). Read only.
+    ///
+    /// `ls` sees only what is under a folder. This lists by owner, so it also
+    /// finds what takes the account's storage out of sight: files in a
+    /// folder another account owns (`other_folder`, the path starting at
+    /// that folder's id in brackets), files in no folder (`no_folder`), and
+    /// the trash (`trash`). `quota_bytes` is what Drive counts against the
+    /// storage, every kept revision included, so it can exceed `size`.
+    /// `by_place` totals every item, whatever --limit and --min-bytes leave
+    /// out. Needs --profile, and a profile signed in with the `drive` scope:
+    /// one signed in with `drive.file` lists only what gdrv made.
+    Owned(OwnedArgs),
 
     /// Print one file's bytes on stdout (--json: drive-file/v1).
     ///
@@ -270,6 +284,19 @@ pub struct StatArgs {
     /// gdrive:<profile>/<id>[/<path>]
     #[arg(value_name = "ADDRESS")]
     pub address: String,
+}
+
+#[derive(Args, Debug)]
+pub struct OwnedArgs {
+    /// List at most N items (the biggest).
+    #[arg(long, value_name = "N")]
+    pub limit: Option<usize>,
+    /// Leave out items taking fewer bytes than this.
+    #[arg(long, value_name = "BYTES", default_value_t = 0)]
+    pub min_bytes: u64,
+    /// List folders too (they take no storage of their own).
+    #[arg(long)]
+    pub folders: bool,
 }
 
 #[derive(Args, Debug)]
