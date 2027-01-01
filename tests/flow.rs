@@ -1155,6 +1155,7 @@ fn owned_lists_by_owner_wherever_an_item_is_biggest_first() {
     assert_eq!(v["items"][0]["md5"], md5_hex(b"ten bytes!"));
     assert_eq!(v["by_place"]["trash"]["quota_bytes"], 3);
     assert_eq!(v["by_place"]["no_folder"]["items"], 0);
+    assert_eq!(v["truncated"], false);
 
     // Folders on request; the limit and the floor leave the totals alone.
     let v = e.ok(&[
@@ -1169,6 +1170,10 @@ fn owned_lists_by_owner_wherever_an_item_is_biggest_first() {
     let v = e.ok(&["owned", "--profile", PROFILE, "--limit", "1"]);
     assert_eq!(paths(&v), vec!["a/big.bin"]);
     assert_eq!(v["quota_bytes"], 19);
+    assert_eq!(
+        (&v["matching"], &v["truncated"]),
+        (&Value::from(3), &Value::from(true))
+    );
     let v = e.ok(&["owned", "--profile", PROFILE, "--min-bytes", "5"]);
     assert_eq!(paths(&v).len(), 2);
 

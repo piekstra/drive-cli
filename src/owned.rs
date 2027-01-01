@@ -131,10 +131,14 @@ pub fn owned(
         t.1 += 1;
     }
     let total: u64 = placed.iter().map(|p| p.item.quota_bytes()).sum();
-    let rows: Vec<Value> = placed
+    let chosen: Vec<&Placed> = placed
         .iter()
         .filter(|p| p.item.quota_bytes() >= args.min_bytes)
         .filter(|p| args.folders || !p.item.file.is_folder())
+        .collect();
+    let matching = chosen.len();
+    let rows: Vec<Value> = chosen
+        .into_iter()
         .take(args.limit.unwrap_or(usize::MAX))
         .map(|p| {
             let f = &p.item.file;
@@ -182,6 +186,10 @@ pub fn owned(
         "my_drive": my_drive,
         "quota_bytes": total,
         "by_place": by_place,
+        // `items` is a view: --folders and --min-bytes choose the rows that
+        // match, --limit cuts them. The totals above count every item.
+        "matching": matching,
+        "truncated": rows.len() < matching,
         "items": rows,
     });
     output::emit(json, "drive-owned-list", payload, |v| {
@@ -196,6 +204,11 @@ pub fn owned(
             }
         }
         println!();
+        let rows = v["items"].as_array().map_or(0, Vec::len);
+        println!(
+            "{rows} of {} matching items listed; the totals above count every item",
+            v["matching"].as_u64().unwrap_or(0)
+        );
         for row in v["items"].as_array().into_iter().flatten() {
             println!(
                 "{:>12}  {:<12}  {}",
