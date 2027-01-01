@@ -24,6 +24,7 @@ pub const CAPABILITIES: &[&str] = &[
     "ls",
     "stat",
     "permissions",
+    "owned",
     "cat",
     "cp",
     "mv",

@@ -3,6 +3,16 @@
 All notable changes to gdrv. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.6.0
+
+- `owned --profile <NAME>` lists every item the account owns, wherever it is, biggest first
+  (`drive-owned-list/v1`). `ls` finds only what is under a folder. This finds what takes storage
+  out of sight: files in a folder another account owns, files in no folder (an old Backup and Sync
+  computer's folders among them) and the trash. Each item has its `place`, its `path`, its
+  `quota_bytes` (kept revisions included), its `size` and its `md5`. `by_place` totals each place.
+  `--limit N`, `--min-bytes B` and `--folders` choose the rows.
+- Built on cli-common v0.62.0.
+
 ## 0.5.1
 
 - Built on cli-common v0.60.0: `self-update` re-signs with the Apple Development identity when

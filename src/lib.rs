@@ -8,6 +8,7 @@ pub mod base64;
 pub mod cli;
 pub mod context;
 pub mod files;
+pub mod owned;
 pub mod standard;
 
 use pk_cli_core::CliError;
@@ -47,6 +48,7 @@ pub fn run(cli: &Cli) -> Result<(), CliError> {
         }
         Command::Ls(args) => files::ls(&drive_cli()?, profile, args, json),
         Command::Stat(args) => files::stat(&drive_cli()?, profile, args, json),
+        Command::Owned(args) => owned::owned(&drive_cli()?, profile, args, json),
         Command::Permissions(PermissionsCommand::List(args)) => {
             files::permissions_list(&drive_cli()?, profile, args, json)
         }

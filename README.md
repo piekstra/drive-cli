@@ -57,6 +57,7 @@ in with `--client-stdin` to keep it off disk entirely.
 | `profiles list` | The profiles on this machine. Needs no profile and reads no keychain |
 | `profiles remove <NAME>` | Remove a profile: its sign-in, its OAuth client and its record. Asks first, or needs `--force` |
 | `about --profile <NAME>` | The account and its storage |
+| `owned --profile <NAME> [--limit N] [--min-bytes B] [--folders]` | Every item the account owns, wherever it is, biggest first (`drive-owned-list/v1`). Each item has a `place`: `my_drive`, `other_folder` (a folder another account owns; the path starts at its id in brackets), `no_folder` (such as an old Backup and Sync computer's folders) or `trash`. `quota_bytes` is what Drive counts against the storage, kept revisions included; `by_place` totals every item whatever the flags leave out. Use it when `about` reports more storage than `ls -R` finds. Needs the `drive` scope; with `drive.file` it lists only what gdrv made |
 | `folder create <FOLDER> --profile <NAME>`, `folder list --profile <NAME>` | Folders at the top of My Drive |
 | `auth login`, `auth status`, `auth logout` | The family's spelling of the same three, with the same `--profile <NAME>` |
 | `auth key --profile <NAME> [--no-dialog \| --wait N]` | Read the vault's key from the keychain and say whether macOS had to ask (auth-key/v1). Run it first after an install; `--no-dialog` tells a scheduled job whether it can read the key without raising a dialog (exit 3 when a dialog would be needed); `--wait N` bounds how long it waits for a dialog's answer; without it, `GDRV_KEYCHAIN_WAIT` and its default apply. Exits non-zero whenever the key was not read |
@@ -70,7 +71,7 @@ not picked either.
 
 | Commands | How they name the profile |
 |---|---|
-| `status`, `logout`, `about`, `folder`, `auth status`, `auth logout`, `auth key` | `--profile <NAME>` |
+| `status`, `logout`, `about`, `owned`, `folder`, `auth status`, `auth logout`, `auth key` | `--profile <NAME>` |
 | `login`, `auth login`, `client import` | `--profile <NAME>`, which makes the profile if it is new |
 | `profiles remove` | `<NAME>`, or `--profile <NAME>` |
 | The [file commands](#file-commands) | The address, `gdrive:<profile>/...` |
